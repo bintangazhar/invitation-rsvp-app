@@ -25,6 +25,8 @@ import { checkLocked, dropProof, MAX_BODY, readProof, saveProof, TOO_BIG } from 
 import { checkProof } from './verify.js';
 
 const FRAME_MS = 2 * 60_000, PHOTO_MS = 5 * 60_000, BACK_MS = 60_000;
+const REMOTE_FRAME_MS = 5 * 60_000; // the photobooth remote, on a phone, has more time to choose a frame
+const frameMs = s => s.ticket ? REMOTE_FRAME_MS : FRAME_MS;
 const GRACE_MS = 5_000; // the choice is sent when the booth's own clock reaches 0, so it arrives a little late
 const TOKEN_MS = 14 * 86_400_000;
 const MAX_UPLOAD = 25_000_000;
@@ -61,7 +63,7 @@ export class PhotoBooth extends DurableObject {
   get(id) { return this.sql.exec('SELECT * FROM sessions WHERE id = ?', id).toArray()[0] ?? null; }
   // what the booth needs to know; `left` is a duration, so the clock of the laptop does not matter
   state(s) {
-    const now = Date.now(), end = s.frame_at ? s.frame_at + PHOTO_MS : s.start + FRAME_MS;
+    const now = Date.now(), end = s.frame_at ? s.frame_at + PHOTO_MS : s.start + frameMs(s);
     const over = !!s.done || now >= (s.frame_at ? end : end + PHOTO_MS);
     return { id: s.id, no: s.no, name: s.name, frame: s.frame, phase: over ? 'over' : s.frame_at ? 'photo' : 'frame', left: over ? 0 : Math.max(0, end - now) };
   }
@@ -72,13 +74,13 @@ export class PhotoBooth extends DurableObject {
   choose(id, frame) {
     const s = this.get(id);
     if (!s) return null;
-    if (!s.frame_at && !s.done) this.sql.exec('UPDATE sessions SET frame = ?, frame_at = ? WHERE id = ?', frame, Math.min(Date.now(), s.start + FRAME_MS + GRACE_MS), id);
+    if (!s.frame_at && !s.done) this.sql.exec('UPDATE sessions SET frame = ?, frame_at = ? WHERE id = ?', frame, Math.min(Date.now(), s.start + frameMs(s) + GRACE_MS), id);
     return this.state(this.get(id));
   }
   back(id) {
     const s = this.get(id);
     if (!s || this.state(s).phase === 'over' || s.files) return null;
-    if (s.frame_at) { const now = Date.now(), left = Math.max(BACK_MS, s.start + FRAME_MS - s.frame_at); this.sql.exec('UPDATE sessions SET frame = NULL, frame_at = NULL, start = ? WHERE id = ?', now + left - FRAME_MS, id); }
+    if (s.frame_at) { const now = Date.now(), left = Math.max(BACK_MS, s.start + frameMs(s) - s.frame_at); this.sql.exec('UPDATE sessions SET frame = NULL, frame_at = NULL, start = ? WHERE id = ?', now + left - frameMs(s), id); }
     return this.state(this.get(id));
   }
   finish(id, empty) {
