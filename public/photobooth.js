@@ -678,6 +678,12 @@
     btn.disabled = false;
   });
 
+  // back to the first design for this visit: the static QRIS, a proof, the AI check and the committee's approval (POST /api/booth/buy)
+  const manualPay = () => {
+    autoPay = false; $('#buy').classList.remove('auto');
+    $('#buy-err').textContent = 'Pembayaran otomatis lagi bermasalah. Bayar ke QRIS di atas, lalu upload bukti bayarnya ya.'; toast('Pembayaran otomatis lagi bermasalah, pakai upload bukti dulu ya');
+    $('#buy-qr').scrollIntoView({ block: 'start', behavior: 'smooth' });
+  };
   $('#buy').addEventListener('submit', async e => {
     e.preventDefault();
     const name = $('#buy-name').value.trim().replace(/\s+/g, ' '), phone = $('#buy-phone').value.trim(), err = $('#buy-err');
@@ -689,9 +695,10 @@
       try {
         const r = await fetch('/api/booth/order', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, phone }), signal: AbortSignal.timeout(30_000) });
         const d = await r.json().catch(() => ({}));
-        if (!r.ok) err.textContent = d.error || 'Gagal, coba lagi';
+        if (r.status >= 500) manualPay(); // PayKita is down or slow: pay to the static QRIS and upload the proof instead
+        else if (!r.ok) err.textContent = d.error || 'Gagal, coba lagi';
         else { store.set('name', name); store.set('phone', phone || null); const o = { ...d, base: price }; store.set('order', JSON.stringify(o)); showOrder(o); }
-      } catch { err.textContent = 'Koneksi gagal, coba lagi'; }
+      } catch (x) { if (x.name === 'TimeoutError') manualPay(); else err.textContent = 'Koneksi gagal, coba lagi'; }
       btn.disabled = false; btn.textContent = 'Bayar & mulai'; return;
     }
     if (!proof) { err.textContent = 'Upload bukti bayarnya dulu ya'; return; }
