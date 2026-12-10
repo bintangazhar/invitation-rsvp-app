@@ -17,7 +17,7 @@
   const show = id => {
     screen = id;
     $$('.scr').forEach(s => { s.hidden = s.id !== 's-' + id; });
-    $('#open-set').hidden = REMOTE || id !== 'scan'; $('#cancel').hidden = id !== 'frame' && id !== 'shoot'; $('#quit').close();
+    document.body.dataset.scr = REMOTE ? id : ''; $('#open-set').hidden = REMOTE ? id !== 'pay' && id !== 'ready' : id !== 'scan'; $('#cancel').hidden = id !== 'frame' && id !== 'shoot'; $('#quit').close();
     $('#guest').textContent = ses ? `${ses.name} · No. ${no3(ses.no)}` : '';
     $('#s-' + id).focus({ preventScroll: true });
   };
@@ -44,8 +44,16 @@
 
   /* cameras: 'shot' takes the pictures, 'scan' reads the QR. Only one is open at a time (tablets allow no more). */
   let stream = null, camRun = 0, cams = [];
-  const stopCam = () => { camRun++; stream?.getTracks().forEach(t => t.stop()); stream = null; ['#v-scan', '#v-shot', '#v-test'].forEach(v => { $(v).srcObject = null; }); };
+  const stopCam = () => { camRun++; stream?.getTracks().forEach(t => t.stop()); stream = null; ['#v-scan', '#v-shot', '#v-test', '#v-ready'].forEach(v => { $(v).srcObject = null; }); };
   const mirrored = () => store.get('mirror') !== '0';
+  // mirror: only how the camera is shown while taking pictures (like a mirror); the pictures themselves are never flipped
+  const showMirror = () => {
+    const on = mirrored(); ['#v-shot', '#v-test', '#v-ready'].forEach(v => $(v).classList.toggle('mirror', on)); $('#mirror').checked = on;
+    $$('.js-mirror').forEach(b => { b.setAttribute('aria-pressed', on); b.querySelector('.lbl').textContent = on ? 'Mirror: on' : 'Mirror: off'; });
+  };
+  const setMirror = on => { store.set('mirror', on ? '1' : '0'); showMirror(); };
+  // front ('user') or back ('environment') camera, when no camera is picked from the list; flipping picks the other and mirrors only the front one
+  const facing = kind => kind === 'shot' && store.get('facing') === 'environment' ? 'environment' : 'user';
   const camList = async () => {
     cams = (await navigator.mediaDevices?.enumerateDevices().catch(() => []) ?? []).filter(d => d.kind === 'videoinput' && d.deviceId);
     $$('.js-sel').forEach(sel => {
@@ -53,7 +61,10 @@
       sel.innerHTML = '<option value="">Otomatis</option>' + cams.map((d, i) => `<option value="${esc(d.deviceId)}">${esc(d.label || 'Kamera ' + (i + 1))}</option>`).join('') + (cur && !cams.some(d => d.deviceId === cur) ? `<option value="${esc(cur)}">Tidak tersambung</option>` : '');
       sel.value = cur;
     });
-    $('#pick').hidden = cams.length < 2;
+    // Phones can expose only one camera in enumerateDevices even when facingMode
+    // can switch between the front and rear cameras. Keep the remote flip control
+    // available and let getUserMedia decide whether the other side exists.
+    $$('.js-pick').forEach(p => { p.hidden = cams.length < 2; });$$('.js-flip').forEach(b => { b.hidden = cams.length < 2 && !REMOTE; });
   };
   const CAM_ERR = { NotAllowedError: 'Izin kamera ditolak. Izinkan kamera di pengaturan browser, lalu coba lagi.', NotFoundError: 'Kamera tidak ditemukan. Cek kabelnya, lalu coba lagi.', NotReadableError: 'Kamera sedang dipakai aplikasi lain. Tutup aplikasinya, lalu coba lagi.' };
   // opens the camera for `kind` in `video`; true when the picture is running
@@ -66,10 +77,10 @@
     try {
       if (!navigator.mediaDevices?.getUserMedia) throw new Error('unsupported');
       let s;
-      try { s = await navigator.mediaDevices.getUserMedia({ audio: false, video: { ...size, ...(want ? { deviceId: { exact: want } } : { facingMode: 'user' }) } }); }
+      try { s = await navigator.mediaDevices.getUserMedia({ audio: false, video: { ...size, ...(want ? { deviceId: { exact: want } } : { facingMode: facing(kind) }) } }); }
       catch (e) {
         if (!want || (e.name !== 'OverconstrainedError' && e.name !== 'NotFoundError')) throw e;
-        s = await navigator.mediaDevices.getUserMedia({ audio: false, video: { ...size, facingMode: 'user' } });
+        s = await navigator.mediaDevices.getUserMedia({ audio: false, video: { ...size, facingMode: facing(kind) } });
         toast(`Kamera ${kind === 'shot' ? 'foto' : 'scan'} yang dipilih tidak tersambung, memakai kamera lain`);
       }
       if (run !== camRun) { s.getTracks().forEach(t => t.stop()); return false; }
@@ -87,6 +98,7 @@
   const openHere = () => {
     if ($('#set').open) return openTest();
     if (screen === 'scan') return scanLoop();
+    if (screen === 'ready') return openCam('shot', $('#v-ready'), $('#ready-off'));
     if (screen === 'frame' || screen === 'shoot') return openCam('shot', $('#v-shot'), $('#shot-off'));
   };
   $$('.js-cam').forEach(b => b.addEventListener('click', openHere));
@@ -299,7 +311,7 @@
     shots = await Promise.all(blobs.map(b => b && toCanvas(b).catch(() => null)));
     $$('.bt-slot').forEach(b => b.remove());
     $('#strip').insertAdjacentHTML('beforeend', f.slots.map((s, i) => `<button type="button" class="bt-slot" data-i="${i}" aria-label="Atur foto ${i + 1}" style="left:${s.x / f.w * 100}%;top:${s.y / f.h * 100}%;width:${s.w / f.w * 100}%;height:${s.h / f.h * 100}%"><span>Ulang</span></button>`).join(''));
-    live.classList.toggle('mirror', mirrored()); $('#still').hidden = true; $('#count').textContent = '';
+    showMirror(); $('#still').hidden = true; $('#count').textContent = '';
     show('shoot'); if (shots.every(Boolean)) choose(shots.length - 1); else paint(-1);
     startClock('Waktu foto', until - Date.now(), () => { timeUp = true; if (answer) answer(false); else if (!busy) finish(); }); // a countdown that is already running may still take its picture
     if (stream && live.videoWidth) $('#shot-off').hidden = true; else openCam('shot', live, $('#shot-off'));
@@ -377,9 +389,8 @@
     });
     return strip;
   };
-  /* Encoding at full speed while up to 8 clips play is too much for a modest laptop. So the clips play slowed down (RATE), every video frame is drawn and
-     encoded with its own place in time, and the result is a smooth 30 fps. Needs WebCodecs (Chrome, Edge, Safari); elsewhere it is recorded as it plays. */
-  const RATE = .35; let slowOk = !!window.VideoEncoder, stalls = 0;
+  /* Encode clips at normal speed to keep the live version quick; 20 fps keeps the frames smooth while reducing work on mobile devices. */
+  const RATE = 1; let slowOk = !!window.VideoEncoder, stalls = 0;
   const slowConfig = async (width, height, framerate) => {
     if (!slowOk) return null;
     try {
@@ -397,8 +408,9 @@
     const copy = document.createElement('canvas'), cc = copy.getContext('2d', { willReadFrequently: true }); copy.width = config.width; copy.height = config.height;
     try {
       enc.configure(config);
-      const t0 = performance.now(), FPS = config.framerate, total = Math.round(ms / 1000 * FPS);
+      const t0 = performance.now(), deadline = t0 + 12_000, FPS = config.framerate, total = Math.round(ms / 1000 * FPS);
       for (let i = 0, key = -99; i < total;) {
+        if (performance.now() >= deadline) throw new Error('encoder time limit');
         paintAt(i / FPS);
         cc.drawImage(cv, 0, 0); const vf = new VideoFrame(cc.getImageData(0, 0, copy.width, copy.height).data, { format: 'RGBX', codedWidth: copy.width, codedHeight: copy.height, timestamp: Math.round(i * 1e6 / FPS), duration: Math.round(1e6 / FPS) }), keyFrame = i - key >= keyEvery; if (keyFrame) key = i;
         enc.encode(vf, { keyFrame }); vf.close();
@@ -409,7 +421,7 @@
         if (bad) throw bad;
         i = Math.max(next, Math.floor((performance.now() - t0) * rate * FPS / 1000)); // too slow even so: skip, the clips do not wait
       }
-      await Promise.race([enc.flush(), wait(30_000).then(() => { throw new Error('encoder stuck'); })]); if (bad) throw bad; mux.finalize();
+      await Promise.race([enc.flush(), wait(Math.max(1, deadline - performance.now())).then(() => { throw new Error('encoder time limit'); })]); if (bad) throw bad; mux.finalize();
       return new Blob([target.buffer], { type: 'video/mp4' });
     } catch (e) { slowOk = ++stalls < 2; throw e; } // an encoder sometimes stalls: once more, and after that it is recorded as it plays
     finally { if (enc.state !== 'closed') enc.close(); }
@@ -429,15 +441,31 @@
       const pics = await Promise.all(f.slots.map(async (_, i) => {
         if (!job.clips[i]) return job.shots[i] ? toCanvas(job.shots[i]) : null;
         const v = document.createElement('video'); v.muted = v.playsInline = true; v.src = URL.createObjectURL(job.clips[i]); urls.push(v.src); pen.append(v); vids.push(v);
-        await Promise.race([new Promise((ok, no) => { v.onloadeddata = ok; v.onerror = () => no(new Error('clip')); }), wait(8000).then(() => { throw new Error('clip timeout'); })]);
-        return v;
+        try {
+          await Promise.race([new Promise((ok, no) => { v.onloadeddata = ok; v.onerror = () => no(new Error('clip')); }), wait(8000).then(() => { throw new Error('clip timeout'); })]);
+          return v;
+        } catch {
+          // The still image is enough to produce a framed live video if an individual clip cannot be decoded.
+          v.pause(); v.removeAttribute('src');
+          return job.shots[i] ? toCanvas(job.shots[i]) : null;
+        }
       }));
-      // these widths give even heights for every frame (2:3, 3:2 and 1:3), and a size an ordinary laptop can draw and encode at full speed
-      const cv = document.createElement('canvas'), { pics: slots, pos } = filled(f, pics, job.pos), width = f.w > f.h ? 1200 : f.h > 2 * f.w ? 560 : 800, paintAt = t => draw(cv, f, job, slots, { width, t, pos });
-      paintAt(0); const config = await slowConfig(cv.width, cv.height, 30);
+      // Smaller canvases keep 30 fps encoding manageable, especially for tall photo strips.
+      const cv = document.createElement('canvas'), seam = document.createElement('canvas'), { pics: slots, pos } = filled(f, pics, job.pos), width = f.w > f.h ? 1000 : f.h > 2 * f.w ? 480 : 720, fps = 30;
+      const paintAt = t => {
+        const loopT = ((t % (LIVE_MS / 1000)) + (LIVE_MS / 1000)) % (LIVE_MS / 1000);
+        draw(cv, f, job, slots, { width, t: loopT, pos });
+        // Crossfade only the frame animation into its first pose over the final 200 ms.
+        // The photo videos are unchanged because both draws use their current frame.
+        if (loopT >= 4.8) {
+          draw(seam, f, job, slots, { width, t: 0, pos });
+          const c = cv.getContext('2d'); c.save(); c.globalAlpha = Math.min(1, (loopT - 4.8) / .15); c.drawImage(seam, 0, 0); c.restore();
+        }
+      };
+      paintAt(0); const config = await slowConfig(cv.width, cv.height, fps);
       if (config) vids.forEach(v => { v.playbackRate = RATE; });
       await Promise.all(vids.map(v => v.play()));
-      if (config) return await encodeSlow(cv, paintAt, config, LIVE_MS, RATE, 60);
+      if (config) return await encodeSlow(cv, paintAt, config, LIVE_MS, RATE, fps * 2);
       const t0 = performance.now(), stop = record(cv, () => paintAt((performance.now() - t0) / 1000), 7_000_000);
       await wait(LIVE_MS);
       return await stop();
@@ -450,13 +478,17 @@
     making = true;
     try {
       for (;;) {
-        const job = (await all('lives')).find(j => (failed.get(j.id) || 0) < 3);
+        const jobs = (await all('lives')).filter(j => (failed.get(j.id) || 0) < 3), job = jobs.find(j => j.id === ses?.id) || jobs[0];
         if (!job || document.hidden || !['done', 'scan', 'pay', 'ready'].includes(screen)) break;
-        const name = job.slides || !job.shots.some(Boolean) ? 'live' : 'slide'; let blob = null; wentAway = false; // first the slideshow, then the frame
-        try { if (name === 'slide') blob = await renderSlides(job); else if (job.clips.some(Boolean)) blob = await renderLive(job); } catch (e) { if (wentAway) continue; console.error(e); if (name === 'slide' && failed.get(job.id) === 1) { failed.delete(job.id); await tx(['lives'], 'readwrite', t => { t.objectStore('lives').put({ ...job, slides: true }); }); continue; } // no slideshow then, but still the live version
+        // Render the live video first so its wait does not include the slideshow render time.
+        const name = !job.liveDone && job.clips.some(Boolean) ? 'live' : !job.slidesDone && !job.slides && job.shots.some(Boolean) ? 'slide' : '';
+        if (!name) { await tx(['lives'], 'readwrite', t => t.objectStore('lives').delete(job.id)); continue; }
+        let blob = null; wentAway = false;
+        try { if (name === 'slide') blob = await renderSlides(job); else blob = await renderLive(job); } catch (e) { if (wentAway) continue; console.error(e); if (name === 'slide' && failed.get(job.id) === 1) { failed.delete(job.id); await tx(['lives'], 'readwrite', t => { t.objectStore('lives').put({ ...job, slidesDone: true }); }); continue; }
           failed.set(job.id, (failed.get(job.id) || 0) + 1); await wait(1000); continue; }
         if (wentAway) continue; // another tab was in front (the QR was clicked): the browser stopped drawing, so make it again
-        await tx(['queue', 'lives'], 'readwrite', t => { if (blob) t.objectStore('queue').add({ sid: job.id, no: job.no, name: job.name, file: `${name}.${blob.type.split('/')[1]}`, blob }); if (name === 'slide') t.objectStore('lives').put({ ...job, slides: true }); else t.objectStore('lives').delete(job.id); });
+        failed.delete(job.id);
+        await tx(['queue', 'lives'], 'readwrite', t => { if (blob) t.objectStore('queue').add({ sid: job.id, no: job.no, name: job.name, file: `${name}.${blob.type.split('/')[1]}`, blob }); t.objectStore('lives').put({ ...job, [name === 'live' ? 'liveDone' : 'slidesDone']: true }); });
         if (blob && name === 'live' && screen === 'done' && ses?.id === job.id) { const v = $('#result-live'); URL.revokeObjectURL(v.src); v.src = URL.createObjectURL(blob); v.style.setProperty('--ar', frame.w / frame.h); v.hidden = false; $('#result').hidden = true; v.play().catch(() => {}); }
         pump();
       }
@@ -480,7 +512,7 @@
     call('done', { body: { id, empty: true } }).catch(() => {}); // no connection: scanning the pass again continues this session
     toScan(); scanSay('idle', 'Sesi dibatalkan');
   });
-  let finishing = false, resultUrl = '', closeT;
+  let finishing = false, resultUrl = '', resultBlob = null, closeT;
   async function finish() {
     if (finishing || screen !== 'shoot') return;
     finishing = true; clearInterval(clockT); $('#finish').disabled = $('#go').disabled = true; $$('.bt-slot').forEach(b => { b.disabled = true; });
@@ -491,10 +523,13 @@
       $('#tip').textContent = 'Menyusun fotomu…';
       const strip = await compose(frame, g, shots, blobs, clips, pos);
       stopCam(); $('#clock').hidden = true;
-      URL.revokeObjectURL(resultUrl); resultUrl = URL.createObjectURL(strip);
+      URL.revokeObjectURL(resultUrl); resultUrl = URL.createObjectURL(strip); resultBlob = strip;
       const img = $('#result'); img.src = resultUrl; img.hidden = false; $('#result-live').hidden = true; img.style.setProperty('--ar', frame.w / frame.h);
       const link = `${location.origin}/galeri#${g.id}`; $('#open-mine').href = link;
-      if (REMOTE) { $('#up').textContent = 'Mengupload fotomu…'; show('done'); pump(); makeLives(); $('#close').textContent = 'Selesai'; return; }
+      if (REMOTE) {
+        const t = JSON.parse(store.get('ticket') || 'null');
+        $('#mine-hint').textContent = t ? `Mau buka di HP lain? Masuk galeri pakai nama ${t.name} dan nomor tiket ${t.no}.` : '';
+        $('#up').textContent = 'Mengupload fotomu…'; show('done'); pump(); makeLives(); $('#close').textContent = 'Selesai'; return; }
       const qr = qrcode(0, 'M'); $('#qr').href = link; qr.addData(link); qr.make(); $('#qr').innerHTML = qr.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
       $('#up').textContent = 'Mengupload fotomu…';
       show('done'); pump(); makeLives();
@@ -541,16 +576,24 @@
   /* settings */
   const queueText = n => { $('#queue').textContent = n ? `${n} file menunggu upload${problem ? ` (${problem})` : ''}. Dicoba lagi otomatis.` : 'Semua foto di perangkat ini sudah terupload.'; $('#retry').hidden = $('#save').hidden = !n; };
   const openTest = async () => {
-    const v = $('#v-test'); $('#test-k').textContent = ''; v.classList.toggle('mirror', mirrored());
-    if (await openCam('shot', v)) $('#test-k').textContent = `${v.videoWidth} × ${v.videoHeight}`;
+    const v = $('#v-test'); $('#test-k').textContent = ''; $('#test-ok').textContent = ''; showMirror();
+    if (await openCam('shot', v, $('#test-off'))) { $('#test-k').textContent = `${v.videoWidth} × ${v.videoHeight}`; $('#test-ok').textContent = 'Kamera nyala, siap foto!'; }
   };
+  $('#cam-check').addEventListener('click', () => $('#open-set').click());
   $('#open-set').addEventListener('click', async () => {
-    $('#set').showModal(); $('#mirror').checked = mirrored(); $('#sessions').innerHTML = ''; $('#staff').hidden = false; $('#staff-err').textContent = '';
+    $('#set').showModal(); showMirror(); $('#sessions').innerHTML = ''; $('#staff').hidden = false; $('#staff-err').textContent = '';
     openTest(); queueText((await all('queue').catch(() => [])).length);
   });
   $('#set-x').addEventListener('click', () => $('#set').close());
-  $('#set').addEventListener('close', () => { staffKey = ''; $('#skey').value = ''; $('#sessions').innerHTML = ''; if (screen === 'scan') toScan(); });
-  $('#mirror').addEventListener('change', e => { store.set('mirror', e.target.checked ? '1' : '0'); $('#v-test').classList.toggle('mirror', e.target.checked); });
+  $('#set').addEventListener('close', () => { staffKey = ''; $('#skey').value = ''; $('#sessions').innerHTML = ''; if (screen === 'scan') toScan(); else if (REMOTE) stopCam(); }); // the remote's camera stays off until the session starts
+  // flip: the other side of the phone. The list is set back to "Otomatis", because a camera picked there always wins over the side
+  $$('.js-flip').forEach(b => b.addEventListener('click', () => {
+    if (busy && !answer) return; // not in the middle of a countdown
+    const back = store.get('facing') !== 'environment'; store.set('facing', back ? 'environment' : 'user'); store.set('cam-shot', null); setMirror(!back);
+    camList(); openHere();
+  }));
+  $('#mirror').addEventListener('change', e => setMirror(e.target.checked));
+  $$('.js-mirror').forEach(b => b.addEventListener('click', () => setMirror(!mirrored())));
   $('#retry').addEventListener('click', pump);
   $('#save').addEventListener('click', async () => {
     for (const x of await all('queue')) { const a = document.createElement('a'); a.href = URL.createObjectURL(x.blob); a.download = `${no3(x.no)}_${x.name.replace(/[^\p{L}\p{N}]+/gu, '_')}_${x.file}`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60_000); await wait(400); }
@@ -572,7 +615,7 @@
     const draft = (await all('drafts').catch(() => [])).find(d => d.id === s.id); // the page was reloaded halfway: go on with the pictures already taken
     if (s.phase === 'photo') toShoot(FRAMES.find(f => f.id === s.frame) || FRAMES[0], s.left, draft); else toFrame(s.left);
   };
-  const showReady = t => { $('#ready-no').textContent = `tiket_${t.no}.exe`; $('#ready-t').textContent = `Siap, ${t.name.split(' ')[0]}?`; $('#ready-err').textContent = ''; $('#ready-go').disabled = false; show('ready'); };
+  const showReady = t => { $('#ready-no').textContent = `tiket_${t.no}.exe`; $('#ready-t').textContent = `Siap, ${t.name.split(' ')[0]}?`; $('#ready-err').textContent = ''; $('#ready-go').disabled = false; show('ready'); showMirror(); openHere(); };
   let homeRun = 0;
   async function remoteHome() {
     stopCam(); const run = ++homeRun; let t = null, offline = false;
@@ -710,6 +753,14 @@
       else { store.set('name', name); store.set('phone', phone || null); ticketIn(data); }
     } catch { err.textContent = 'Koneksi gagal, coba lagi'; }
     btn.disabled = false; btn.textContent = 'Bayar & mulai';
+  });
+  /* photobooth remote: the picture straight from this phone, before the upload is even done (on an iPhone through the share sheet, so it lands in Photos) */
+  $('#dl-mine').addEventListener('click', async () => {
+    if (!resultBlob) return;
+    const f = new File([resultBlob], `IKOBASIK_photobooth_${(ses?.name || JSON.parse(store.get('ticket') || '{}').name || 'foto').replace(/[^\p{L}\p{N}]+/gu, '_')}.${resultBlob.type === 'image/png' ? 'png' : 'jpg'}`, { type: resultBlob.type });
+    const ios = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    if (ios && navigator.canShare?.({ files: [f] })) { try { await navigator.share({ files: [f] }); } catch {} return; }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
   });
   if (REMOTE) {
     $('#quit-p').textContent = 'Foto di sesi ini dihapus. Tiketmu masih bisa dipakai lagi.';

@@ -28,7 +28,7 @@ import { findPass, parsePass } from './checkin.js';
 import { checkLocked, dropProof, MAX_BODY, readProof, saveProof, TOO_BIG } from './proof.js';
 import { checkProof } from './verify.js';
 
-const FRAME_MS = 2 * 60_000, PHOTO_MS = 5 * 60_000, BACK_MS = 60_000;
+const FRAME_MS = 3 * 60_000, PHOTO_MS = 5 * 60_000, BACK_MS = 60_000;
 const REMOTE_FRAME_MS = 5 * 60_000; // the photobooth remote, on a phone, has more time to choose a frame
 const frameMs = s => s.ticket ? REMOTE_FRAME_MS : FRAME_MS;
 const GRACE_MS = 5_000; // the choice is sent when the booth's own clock reaches 0, so it arrives a little late
@@ -112,6 +112,8 @@ export class PhotoBooth extends DurableObject {
     return { key, no, name };
   }
   ticket(key) { return this.sql.exec('SELECT * FROM remote WHERE key = ?', key).toArray()[0] ?? null; }
+  // the gallery login of a remote ticket on another phone: its number (R01) and the name, the same as a day pass
+  ticketByNo(no, name) { return this.sql.exec('SELECT * FROM remote WHERE no = ? AND lower(name) = lower(?) AND ok >= 0', no, name).toArray()[0] ?? null; }
   // the session of a ticket: the one running, else the last one with pictures
   lastOf(key) { return this.sql.exec('SELECT * FROM sessions WHERE ticket = ? AND (pass IS NOT NULL OR files != 0) ORDER BY start DESC LIMIT 1', key).toArray()[0] ?? null; }
   ticketState(key) {
@@ -357,6 +359,12 @@ export async function gallery(request, env, ctx) {
   if (body.key !== undefined) {
     const t = UUID.test(String(body.key)) && await booth(ctx).ticket(body.key);
     return t && t.ok >= 0 ? json({ sessions: await booth(ctx).gallery() }) : json({ error: 'Tiket photobooth remote tidak berlaku' }, 403);
+  }
+  const rno = /^r\d{1,4}$/i.exec(String(body.no ?? '').trim());
+  if (rno) {
+    if (name.length < 2) return json({ error: 'Isi nama dan nomor tiket' }, 400);
+    const n = Number(rno[0].slice(1)), t = await booth(ctx).ticketByNo('R' + String(n).padStart(2, '0'), name);
+    return t ? json({ sessions: await booth(ctx).gallery() }) : json({ error: 'Nama dan nomor tiket remote tidak cocok' }, 403);
   }
   if (!Number.isInteger(no) || name.length < 2) return json({ error: 'Isi nama dan nomor pass' }, 400);
   if (!(await guestOf(env, { no, name }))) return json({ error: 'Nama dan nomor pass tidak cocok dengan daftar RSVP' }, 403);

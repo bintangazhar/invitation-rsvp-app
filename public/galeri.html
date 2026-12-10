@@ -9,7 +9,7 @@
 <link rel="icon" href="favicon.svg?v=1" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@400;500;700;900&family=Space+Grotesk:wght@400;500;600;700&family=Silkscreen&display=swap">
-<link rel="stylesheet" href="styles.css?v=e4a7748c6e">
+<link rel="stylesheet" href="styles.css?v=41a0550898">
 <link rel="stylesheet" href="galeri.css">
 </head>
 <body class="gal">
@@ -26,9 +26,9 @@
   <form class="panel gl-login" id="login" novalidate hidden>
     <div class="panel-bar"><span class="pix">buka_galeri.exe</span><span><i></i><i></i><i></i></span></div>
     <div class="panel-body">
-      <p>Galeri ini untuk tamu yang punya day pass. Nomornya ada di day pass kamu.</p>
-      <div class="field"><label class="pix muted" for="name">Nama di day pass</label><input id="name" autocomplete="name" maxlength="80"></div>
-      <div class="field"><label class="pix muted" for="no">Nomor pass</label><input id="no" inputmode="numeric" maxlength="6" placeholder="001"></div>
+      <p>Galeri ini untuk tamu yang punya day pass atau tiket photobooth remote. Nomornya ada di day pass kamu, atau R01, R02, … untuk tiket remote.</p>
+      <div class="field"><label class="pix muted" for="name">Nama</label><input id="name" autocomplete="name" maxlength="80"></div>
+      <div class="field"><label class="pix muted" for="no">Nomor pass atau tiket</label><input id="no" maxlength="6" placeholder="001 atau R01" autocapitalize="characters"></div>
       <div class="err" id="err" role="alert"></div>
       <button class="btn" type="submit">Buka galeri</button>
     </div>
@@ -45,8 +45,8 @@
       <div class="gl-singles" id="singles" role="group" aria-label="Pilih foto"></div>
       <div class="gl-tabs" id="tabs" role="group" aria-label="Versi"><button type="button" data-v="live">Live</button><button type="button" data-v="foto">Foto</button></div>
       <p id="v-msg" role="status"></p>
-      <button type="button" class="btn" id="save">Simpan</button>
-      <button type="button" class="btn alt" id="save-all">Simpan semua</button>
+      <button type="button" class="btn" id="save"><span class="disk" aria-hidden="true"><svg width="32" height="32" viewBox="0 0 32 32" stroke="#16131C" stroke-width="1.5" stroke-linejoin="round"><path d="M3 2h22l5 5v22a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1z" fill="#A8E9FF"/><path d="M8 2h15v10H8z" fill="#16131C"/><g class="disk-s"><path d="M8 2h13v10H8z" fill="#F4F6FA"/><path d="M15.5 4h3v6h-3z" fill="#16131C" stroke="none"/></g><path d="M6 17h20v13H6z" fill="#fff"/><g stroke="#FF3EA5" stroke-width="2"><path class="disk-l" d="M9 21h14"/><path class="disk-l" d="M9 25.5h14"/></g></svg></span><span class="lbl">Simpan</span></button>
+      <button type="button" class="btn alt" id="save-all"><span class="disk" aria-hidden="true"><svg width="32" height="32" viewBox="0 0 32 32" stroke="#16131C" stroke-width="1.5" stroke-linejoin="round"><path d="M3 2h22l5 5v22a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1z" fill="#A8E9FF"/><path d="M8 2h15v10H8z" fill="#16131C"/><g class="disk-s"><path d="M8 2h13v10H8z" fill="#F4F6FA"/><path d="M15.5 4h3v6h-3z" fill="#16131C" stroke="none"/></g><path d="M6 17h20v13H6z" fill="#fff"/><g stroke="#FF3EA5" stroke-width="2"><path class="disk-l" d="M9 21h14"/><path class="disk-l" d="M9 25.5h14"/></g></svg></span><span class="lbl">Simpan semua</span></button>
     </div>
   </div>
 </dialog>

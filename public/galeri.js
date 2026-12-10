@@ -17,7 +17,7 @@
     if (!p) { $('#login').hidden = false; return; }
     if (!list.length) $('#msg').textContent = 'Memuat foto…';
     let r, data = {};
-    try { r = await fetch('/api/galeri', { method: 'POST', body: JSON.stringify(p.key ? { key: p.key } : { no: Number(p.no), name: p.name }) }); data = await r.json(); } catch {}
+    try { r = await fetch('/api/galeri', { method: 'POST', body: JSON.stringify(p.key ? { key: p.key } : { no: /^r/i.test(p.no) ? p.no : Number(p.no), name: p.name }) }); data = await r.json(); } catch {}
     if (!r || r.status >= 500) { $('#msg').textContent = 'Galeri gagal dimuat. Cek internetmu, lalu muat ulang halaman ini.'; return; }
     if (!r.ok) { try { localStorage.removeItem(p.key ? 'ikb-booth-remote' : 'ikb-galeri'); } catch {} $('#msg').textContent = ''; $('#login').hidden = false; if (typed) $('#err').textContent = data.error; return; }
     $('#login').hidden = true; list = data.sessions;
@@ -27,8 +27,8 @@
   }
   let typed = false;
   $('#login').addEventListener('submit', e => {
-    e.preventDefault(); const name = $('#name').value.trim().replace(/\s+/g, ' '), no = parseInt($('#no').value.replace(/\D/g, ''), 10);
-    if (name.length < 2 || !no) { $('#err').textContent = 'Isi nama dan nomor pass'; return; }
+    e.preventDefault(); const name = $('#name').value.trim().replace(/\s+/g, ' '), raw = $('#no').value.trim(), n = parseInt(raw.replace(/\D/g, ''), 10), no = /^r/i.test(raw) && n ? 'R' + n : n; // a day pass number, or R01 for a ticket of the photobooth remote
+    if (name.length < 2 || !no) { $('#err').textContent = 'Isi nama dan nomor pass atau tiket'; return; }
     $('#err').textContent = ''; typed = true; try { localStorage.setItem('ikb-galeri', JSON.stringify({ no, name })); } catch {}
     load();
   });
@@ -77,11 +77,11 @@
   const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   let kept = {}; // files already fetched: Safari may refuse the share sheet when the download took too long, the second tap then has them at once
   const save = async (files, btn) => {
-    const s = cur, label = btn.textContent, who = `${String(s.no).padStart(3, '0')}_${s.name.replace(/[^\p{L}\p{N}]+/gu, '_')}`, out = [];
+    const lbl = btn.querySelector('.lbl') || btn, s = cur, label = lbl.textContent, who = `${String(s.no).padStart(3, '0')}_${s.name.replace(/[^\p{L}\p{N}]+/gu, '_')}`, out = [];
     $('#save').disabled = $('#save-all').disabled = true;
     try {
       for (const file of files) {
-        if (files.length > 1) btn.textContent = `Mengambil ${out.length + 1} dari ${files.length}`;
+        if (files.length > 1) lbl.textContent = `Mengambil ${out.length + 1} dari ${files.length}`;
         const url = src(s, file);
         const blob = kept[url] ??= await fetch(url).then(r => { if (!r.ok) throw new Error('http'); return r.blob(); });
         out.push(new File([blob], `${who}_${file.replace('strip', 'photobooth')}`, { type: blob.type }));
@@ -94,7 +94,7 @@
         toast(out.length > 1 ? `${out.length} file tersimpan` : 'Tersimpan');
       }
     } catch { toast('Gagal menyimpan, coba lagi'); }
-    finally { btn.textContent = label; $('#save').disabled = $('#save-all').disabled = false; if (cur) render(); }
+    finally { lbl.textContent = label; $('#save').disabled = $('#save-all').disabled = false; if (cur) render(); }
   };
   $('#save').addEventListener('click', e => save([e.currentTarget.dataset.file], e.currentTarget));
   $('#save-all').addEventListener('click', e => save(cur.files.filter(f => f !== 'thumb.jpg'), e.currentTarget));

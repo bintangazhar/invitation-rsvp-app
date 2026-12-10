@@ -57,6 +57,12 @@ video.mirror{transform:scaleX(-1)}
 .bt-strip,.bt-view{touch-action:none}
 .bt-zoom{position:absolute;right:12px;top:12px;display:flex;border:2px solid #16131C;border-radius:var(--radius-pill);background:#fff;overflow:hidden}.bt-zoom[hidden]{display:none}
 .bt-zoom button{min-width:56px;height:48px;padding:0 14px;border:0;background:none;color:#16131C;font:700 17px var(--font-body);cursor:var(--cur-pointer)}.bt-zoom button+button{border-left:2px solid #16131C}.bt-zoom svg{display:block;width:24px;height:24px;margin:auto;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}.bt-zoom button:disabled{color:#9a95a5}.bt-zoom button:focus-visible{outline-offset:-4px}
+/* camera tools over the picture: flip (front / back) and mirror */
+.bt-tools{position:absolute;left:12px;top:12px;z-index:2;display:flex;gap:8px}
+.bt-flip,.bt-mirror{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:48px;min-width:52px;padding:0 12px;border:2px solid #16131C;border-radius:var(--radius-pill);background:#fff;color:#16131C;font:700 15px var(--font-body);white-space:nowrap;cursor:var(--cur-pointer)}.bt-flip[hidden]{display:none}
+.bt-flip svg,.bt-mirror svg{display:block;flex:none;width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.bt-mirror[aria-pressed=true]{background:#D8FFB0}
+.bt-flip:focus-visible,.bt-mirror:focus-visible{outline-offset:2px}
 .bt-count{position:absolute;inset:auto 0 3%;text-align:center;font-family:var(--font-display);font-weight:900;font-size:min(17cqw,22dvh);line-height:1;color:#fff;-webkit-text-stroke:10px #16131C;paint-order:stroke fill;pointer-events:none}
 .bt-flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}
 .bt-flash.on{animation:btflash .5s ease-out}
@@ -113,11 +119,32 @@ video.mirror{transform:scaleX(-1)}
 @media (prefers-reduced-motion:reduce){#buy-pick.nudge{animation:none;border-color:#FF3EA5}}
 .bt-had{padding:12px 14px;border:2px solid var(--color-line);border-radius:var(--radius-md);background:var(--color-accent-soft);font-weight:600}
 .bt-had a{color:inherit}
-#s-ready{place-items:center}
+#s-ready{grid-template-columns:minmax(0,440px) minmax(0,520px);place-content:center;align-items:center}
 #s-ready .panel-body{display:flex;flex-direction:column;gap:16px}#s-ready p{font-size:18px;line-height:1.45}
+.bt-ready-cam{width:100%;margin:0;overflow:hidden}
+.bt-ready-cam .panel-bar{height:48px;min-height:48px}
+.bt-ready-cam .cam{aspect-ratio:16/10}
+.bt-ready-cam .bt-pick{padding:12px 14px}
+.bt-ready-cam .cam-off{background:rgba(7,6,11,.78)}
 #open-mine{display:flex;align-items:center;justify-content:center;text-decoration:none}#open-mine[hidden]{display:none}
+.remote #dl-mine{display:flex;align-items:center;justify-content:center;gap:4px}
+.bt-mine{font-size:16px;line-height:1.45;max-width:34ch;color:var(--color-ink-soft)}
 .remote .bt-qr{display:none}
 
+/* the settings window: on the photobooth remote only the camera check */
+.js-remote{display:none}.remote .js-remote{display:block}.remote .js-venue{display:none!important}
+.bt-set-g{display:flex;flex-direction:column;gap:14px}
+.bt-test .cam-off{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:16px;background:#07060B;color:#fff;text-align:center}.bt-test .cam-off[hidden]{display:none}
+.bt-camok{font-weight:700}.bt-camok:empty{display:none!important}
+.bt-camchk{margin-top:20px}
+/* the title of the photobooth remote: the same plate as the header elsewhere, as large as the column allows */
+.booth h1.bt-title{display:inline-flex;max-width:100%;height:auto;min-height:52px;font-size:clamp(13px,4.6cqi,22px);letter-spacing:0;line-height:1}
+.bt-title .pl-cam{width:clamp(44px,13cqi,58px);height:auto}
+.bt-title .pl-n,.bt-title .pl-t{padding:0 clamp(8px,2.6cqi,16px)}
+/* the title plate above already names the booth, so the header plate steps aside there (its space stays, so Pengaturan keeps its place) */
+.booth[data-scr=pay] .bt-brand{visibility:hidden}
+.s-pay .bt-intro{container-type:inline-size;width:100%}
+@container (min-width:580px){.booth h1.bt-title{width:max-content;font-size:19px}.bt-title .pl-n,.bt-title .pl-t{white-space:nowrap}}
 /* tablet held upright */
 @media (orientation:portrait){
   .s-scan{grid-template-columns:minmax(0,1fr);align-content:center}
@@ -129,6 +156,19 @@ video.mirror{transform:scaleX(-1)}
 }
 /* a phone held upright (photobooth remote): a large camera, and the frames in one row that scrolls sideways */
 @media (orientation:portrait) and (max-width:600px){
+  /* Make frame picking a clear, full-screen step on remote phones. Keep the
+     selected design large enough to compare and the action anchored below. */
+  .s-frame{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,30dvh) minmax(0,1fr);gap:12px;padding:8px 14px max(14px,env(safe-area-inset-bottom));overflow:hidden}
+  .s-frame .bt-stage{min-height:0}
+  .s-frame .bt-stage>canvas{max-height:30dvh;width:min(100cqw,calc(30dvh*var(--ar,1)))}
+  .s-frame .bt-side{justify-content:flex-start;gap:10px;overflow:hidden}
+  .s-frame .bt-side h1{font-size:26px;margin:0}
+  .s-frame .bt-kinds button{min-height:48px;font-size:16px}
+  .s-frame .bt-frames,.s-frame .bt-frames.many,.s-frame .bt-frames.many.most{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-flow:row;grid-auto-columns:auto;gap:10px;overflow:auto;overscroll-behavior:contain;padding:2px 4px 8px}
+  .s-frame .bt-f,.s-frame .bt-frames.many .bt-f{gap:5px;padding:8px 6px}
+  .s-frame .bt-f canvas,.s-frame .bt-frames.many .bt-f canvas{height:clamp(88px,13dvh,118px);margin:0}
+  .s-frame .bt-f b,.s-frame .bt-f em,.s-frame .bt-frames.many .bt-f b,.s-frame .bt-frames.many .bt-f em{font-size:14px}
+  .s-frame #use-frame{height:56px;min-height:56px;flex:none}
   .s-shoot{grid-template-rows:min(calc(64vw + 150px),62dvh) minmax(0,1fr);gap:16px}
   .bt-live{gap:10px}
   .bt-bar{min-height:0;gap:10px}.bt-bar p{font-size:16px}.bt-bar .btn{min-width:0;height:52px;padding:0 16px;font-size:16px}
@@ -137,8 +177,20 @@ video.mirror{transform:scaleX(-1)}
   .bt-side{justify-content:flex-start;gap:14px}
   .s-frame h1,.s-done h1{font-size:24px}
 }
+/* a phone: the scan screen is one column that scrolls (as a centred grid the camera covered the steps and nothing could scroll),
+   the header keeps only the clock and Batalkan, and the camera tools step aside while a picture is being zoomed */
+@media (orientation:portrait) and (max-width:600px){
+  .s-scan{display:flex;flex-direction:column;align-items:stretch;gap:20px;overflow:auto;padding-bottom:calc(32px + env(safe-area-inset-bottom))}
+  .s-scan>*{flex:none}
+  .s-scan .bt-steps{margin-top:16px}.s-scan .bt-steps li{padding:9px 0}
+  .bt-scan .cam{height:auto;aspect-ratio:1/.9}
+  .bt-guest{visibility:hidden}
+  .bt-view:has(.bt-zoom:not([hidden])) .bt-tools{display:none}
+}
+@media (max-width:400px){.bt-bar .btn{padding:0 10px;font-size:15px}.bt-flip,.bt-mirror{height:44px;font-size:14px}.bt-clock b{font-size:30px}}
 @media (max-width:1100px){.bt-brand .pl-t{display:none}}
 @media (max-width:520px){.bt-brand .pl-n{display:none}.bt-brand .pl-cam{border-right:0}.bt-top{gap:12px;padding-inline:16px}}
 @media (max-width:700px){.s-pay{grid-template-columns:minmax(0,1fr)}.bt-brand{font-size:15px}.bt-clock .pix{display:none}.bt-bar{flex-wrap:wrap}.bt-bar p{flex:1 1 100%}.bt-bar .btn{flex:1}.scr{gap:20px;padding-inline:16px}.bt-steps,.bt-intro p{font-size:17px}}
+@media (max-width:700px),(orientation:portrait){#s-ready{grid-template-columns:minmax(0,440px);align-content:start;overflow:auto;padding-top:16px}.bt-ready-cam{grid-row:1}}
 @media (max-height:620px){.booth .btn{height:54px}.bt-top{min-height:60px}.bt-f canvas{height:13dvh;margin-bottom:2px}.bt-f{padding:4px}.many .bt-f canvas{height:9dvh}.many .bt-f{padding:2px}.bt-kinds button{min-height:44px}.bt-side{gap:12px}.bt-steps{margin-top:14px}.bt-steps li{padding:7px 0}}
 @media (prefers-reduced-motion:reduce){.bt-flash.on{animation:none}}
