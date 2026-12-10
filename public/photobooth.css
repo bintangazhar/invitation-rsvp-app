@@ -96,7 +96,7 @@ video.mirror{transform:scaleX(-1)}
 .s-pay{grid-template-columns:minmax(0,1fr) minmax(0,440px);align-items:start;align-content:start;max-width:1100px;margin:0 auto}
 .s-pay .bt-intro{align-self:center}
 .bt-buy{margin:0}.bt-buy .panel-body{display:flex;flex-direction:column;gap:14px}
-.bt-buy .pay-qr{max-width:360px;margin:0 auto;background:#000}
+.bt-buy .pay-qr{max-width:360px;margin:0 auto}
 .bt-had{padding:12px 14px;border:2px solid var(--color-line);border-radius:var(--radius-md);background:var(--color-accent-soft);font-weight:600}
 .bt-had a{color:inherit}
 #s-ready{place-items:center}
