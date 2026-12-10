@@ -585,7 +585,7 @@
     if (offline || (t && t.ok >= 0 && !s?.files.length)) { if (offline) toast('Koneksi gagal, cek internetmu'); return showReady(t || JSON.parse(store.get('ticket') || '{"no":"","name":""}')); }
     $('#had').hidden = !s?.files.length; if (s) $('#had-link').href = '/galeri#' + s.id;
     $('#buy-name').value ||= store.get('name') || '';
-    show('pay');
+    show('pay'); $('#s-pay').scrollTop = 0;
   }
   $('#ready-go').addEventListener('click', async e => {
     const btn = e.currentTarget; btn.disabled = true; $('#ready-err').textContent = '';

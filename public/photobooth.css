@@ -113,6 +113,16 @@ video.mirror{transform:scaleX(-1)}
   .s-shoot{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1.2fr) minmax(0,1fr)}
   .bt-f canvas{height:12dvh}
 }
+/* a phone held upright (photobooth remote): a large camera, and the frames in one row that scrolls sideways */
+@media (orientation:portrait) and (max-width:600px){
+  .s-shoot{grid-template-rows:min(calc(64vw + 150px),62dvh) minmax(0,1fr);gap:16px}
+  .bt-live{gap:10px}
+  .bt-bar{min-height:0;gap:10px}.bt-bar p{font-size:16px}.bt-bar .btn{min-width:0;height:52px;padding:0 16px;font-size:16px}
+  .bt-frames,.bt-frames.many,.bt-frames.many.most{grid-auto-flow:column;grid-template-columns:none;grid-auto-columns:84px;overflow-x:auto;overflow-y:hidden;flex:none}
+  .bt-frames .bt-f canvas{height:112px}
+  .bt-side{justify-content:flex-start;gap:14px}
+  .s-frame h1,.s-done h1{font-size:24px}
+}
 @media (max-width:1100px){.bt-brand .pl-t{display:none}}
 @media (max-width:520px){.bt-brand .pl-n{display:none}.bt-brand .pl-cam{border-right:0}.bt-top{gap:12px;padding-inline:16px}}
 @media (max-width:700px){.s-pay{grid-template-columns:minmax(0,1fr)}.bt-brand{font-size:15px}.bt-clock .pix{display:none}.bt-bar{flex-wrap:wrap}.bt-bar p{flex:1 1 100%}.bt-bar .btn{flex:1}.scr{gap:20px;padding-inline:16px}.bt-steps,.bt-intro p{font-size:17px}}
