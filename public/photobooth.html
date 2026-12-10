@@ -9,7 +9,7 @@
 <link rel="icon" href="favicon.svg?v=1" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@400;500;700;900&family=Space+Grotesk:wght@400;500;600;700&family=Silkscreen&family=Pacifico&display=swap">
-<link rel="stylesheet" href="styles.css?v=1a19b6bb0b">
+<link rel="stylesheet" href="styles.css?v=e4a7748c6e">
 <link rel="stylesheet" href="photobooth.css">
 </head>
 <body class="booth">
@@ -54,6 +54,7 @@
         <button type="button" class="pill js-manual" id="buy-save">Simpan gambar QRIS</button>
         <p class="ci-note muted js-manual">Simpan gambarnya, lalu pilih dari galeri di menu scan QRIS aplikasi bank atau e-wallet kamu. Isi nominalnya sesuai total di atas.</p>
         <div class="field"><label class="pix muted" for="buy-name">Nama kamu</label><input id="buy-name" autocomplete="name" maxlength="60" aria-describedby="buy-err"></div>
+        <div class="field"><label class="pix muted" for="buy-phone">Nomor HP (opsional)</label><input id="buy-phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="08xxxxxxxxxx" aria-describedby="buy-err"></div>
         <div class="pix muted js-manual">Bukti bayar</div>
         <img class="pay-proof js-manual" id="buy-img" alt="Bukti bayar yang dipilih" hidden>
         <button type="button" class="pill rcp nudge js-manual" id="buy-pick"><span class="rcpt" aria-hidden="true"><svg width="32" height="32" viewBox="0 0 32 32" stroke="#16131C" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round">
@@ -68,7 +69,6 @@
           <div><div class="pix muted">Bayar persis</div><div class="pay-sum" id="order-sum"></div><p class="ci-note muted" id="order-note"></p></div>
           <div class="bt-oqr" id="order-qr" role="img" aria-label="Kode QRIS untuk membayar sesi photobooth"></div>
           <button type="button" class="pill" id="order-save">Simpan gambar QRIS</button>
-          <a class="pill bt-link" id="order-open" target="_blank" rel="noopener">Buka halaman bayar</a>
           <p class="ci-note muted">Simpan gambarnya, lalu pilih dari galeri di menu scan QRIS aplikasi bank atau e-wallet kamu. Nominalnya sudah terisi. Halaman ini lanjut sendiri begitu pembayaranmu masuk.</p>
           <p class="bt-wait" id="order-st" role="status">Menunggu pembayaran…</p>
           <button type="button" class="pill" id="order-x">Batal</button>
@@ -163,7 +163,7 @@
 </dialog>
 <div class="toast" id="toast" role="status"></div>
 
-<script src="vendor/qrcode.js?v=1a19b6bb0b"></script>
+<script src="vendor/qrcode.js?v=e4a7748c6e"></script>
 <script src="photobooth-frames.js"></script>
 <script src="photobooth.js"></script>
 </body>

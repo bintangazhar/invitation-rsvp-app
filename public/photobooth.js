@@ -584,7 +584,7 @@
     if (s && s.phase !== 'over') return enter(s); // still running: go on with it
     if (offline || (t && t.ok >= 0 && !s?.files.length)) { if (offline) toast('Koneksi gagal, cek internetmu'); return showReady(t || JSON.parse(store.get('ticket') || '{"no":"","name":""}')); }
     $('#had').hidden = !s?.files.length; if (s) $('#had-link').href = '/galeri#' + s.id;
-    $('#buy-name').value ||= store.get('name') || '';
+    $('#buy-name').value ||= store.get('name') || ''; $('#buy-phone').value ||= store.get('phone') || '';
     show('pay'); $('#s-pay').scrollTop = 0;
     if (store.get('order')) showOrder(JSON.parse(store.get('order'))); // came back from the payment app
   }
@@ -637,7 +637,6 @@
     $('#order-sum').textContent = rupiah(o.pay_amount);
     $('#order-note').textContent = o.pay_amount !== o.base ? `Ada tambahan Rp${(o.pay_amount - o.base).toLocaleString('id-ID')} sebagai penanda supaya pembayaranmu dikenali otomatis. Bayar persis nominal ini.` : 'Bayar persis nominal ini supaya pembayaranmu dikenali otomatis.';
     const qr = qrcode(0, 'M'); qr.addData(o.qris); qr.make(); $('#order-qr').innerHTML = qr.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
-    $('#order-open').href = o.checkout_url; $('#order-open').hidden = !o.checkout_url;
     poll();
   }
   const left = o => { const s = Math.max(0, Math.round((Date.parse(o.expires_at) - Date.now()) / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
@@ -653,7 +652,16 @@
     orderT = setTimeout(poll, document.hidden ? 15_000 : 4000);
   }
   addEventListener('visibilitychange', () => { if (!document.hidden && store.get('order')) poll(); });
-  $('#order-x').addEventListener('click', () => { if (confirm('Batalkan pembayaran ini? Kalau sudah terlanjur bayar, jangan dibatalkan, tunggu saja di halaman ini.')) clearOrder(); });
+  $('#order-x').addEventListener('click', async e => {
+    const o = JSON.parse(store.get('order') || 'null'); if (!o || !confirm('Batalkan pembayaran ini? QRIS-nya tidak bisa dipakai lagi. Kalau sudah terlanjur bayar, jangan dibatalkan, tunggu saja di halaman ini.')) return;
+    const btn = e.currentTarget; btn.disabled = true; btn.textContent = 'Membatalkan…';
+    let r, d = {};
+    try { r = await fetch('/api/booth/order/cancel', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: o.id }), signal: AbortSignal.timeout(30_000) }); d = await r.json(); } catch {}
+    btn.disabled = false; btn.textContent = 'Batal';
+    if (d.status === 'paid') { clearOrder(); toast('Pembayaranmu sudah masuk, jadi tidak dibatalkan'); return ticketIn(d); }
+    if (r?.ok || r?.status === 404) { clearOrder(); toast('Pembayaran dibatalkan'); return; }
+    toast(d.error || 'Gagal membatalkan, cek internetmu lalu coba lagi'); // the QRIS may still work, so the order stays here
+  });
   $('#order-save').addEventListener('click', async e => {
     const o = JSON.parse(store.get('order') || 'null'); if (!o) return;
     const btn = e.currentTarget; btn.disabled = true;
@@ -672,26 +680,27 @@
 
   $('#buy').addEventListener('submit', async e => {
     e.preventDefault();
-    const name = $('#buy-name').value.trim().replace(/\s+/g, ' '), err = $('#buy-err');
+    const name = $('#buy-name').value.trim().replace(/\s+/g, ' '), phone = $('#buy-phone').value.trim(), err = $('#buy-err');
     if (name.length < 2) { err.textContent = 'Isi nama kamu dulu'; $('#buy-name').focus(); return; }
+    if (phone && phone.replace(/\D/g, '').length < 8) { err.textContent = 'Nomor HP belum benar, atau kosongkan saja'; $('#buy-phone').focus(); return; }
     await config;
     if (autoPay) {
       err.textContent = ''; const btn = $('#buy-go'); btn.disabled = true; btn.textContent = 'Menyiapkan QRIS…';
       try {
-        const r = await fetch('/api/booth/order', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name }), signal: AbortSignal.timeout(30_000) });
+        const r = await fetch('/api/booth/order', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, phone }), signal: AbortSignal.timeout(30_000) });
         const d = await r.json().catch(() => ({}));
         if (!r.ok) err.textContent = d.error || 'Gagal, coba lagi';
-        else { store.set('name', name); const o = { ...d, base: price }; store.set('order', JSON.stringify(o)); showOrder(o); }
+        else { store.set('name', name); store.set('phone', phone || null); const o = { ...d, base: price }; store.set('order', JSON.stringify(o)); showOrder(o); }
       } catch { err.textContent = 'Koneksi gagal, coba lagi'; }
       btn.disabled = false; btn.textContent = 'Bayar & mulai'; return;
     }
     if (!proof) { err.textContent = 'Upload bukti bayarnya dulu ya'; return; }
     err.textContent = ''; const btn = $('#buy-go'); btn.disabled = true; btn.textContent = 'Mengecek bukti bayar…';
     try {
-      const r = await fetch('/api/booth/buy', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, proof }), signal: AbortSignal.timeout(40_000) });
+      const r = await fetch('/api/booth/buy', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, phone, proof }), signal: AbortSignal.timeout(40_000) });
       const data = await r.json().catch(() => ({}));
       if (!r.ok) { if (data.badProof) proofSet(''); err.textContent = data.error || 'Gagal, coba lagi'; }
-      else { store.set('name', name); ticketIn(data); }
+      else { store.set('name', name); store.set('phone', phone || null); ticketIn(data); }
     } catch { err.textContent = 'Koneksi gagal, coba lagi'; }
     btn.disabled = false; btn.textContent = 'Bayar & mulai';
   });

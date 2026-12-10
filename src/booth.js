@@ -13,16 +13,17 @@
 // Photobooth remote (public/photobooth.html?remote, short link /remote): anyone, RSVP or not, buys one session on their own phone for the price in
 // config.boothPrice (0 = closed), paid by QRIS to public/assets/qris-remote.jpg. The proof is checked like an RSVP's (verify.js) and the session
 // can start at once; its pictures only show in the shared gallery once the committee has approved the payment.
-//   POST   /api/booth/buy        { name, proof } → { key, no, name }. The key (sent as "Authorization: Remote <key>") runs that one session:
+//   POST   /api/booth/buy        { name, phone?, proof } → { key, no, name }. The key (sent as "Authorization: Remote <key>") runs that one session:
 //          start, frame, back, done and upload, nothing else. Its number is "R01", "R02", … and is printed on the frame instead of a pass number
 //   GET    /api/booth/ticket     (Remote key) the ticket, and the state of its session
 //   POST   /api/booth/start      (Remote key) starts the session, or continues it; a session that ended without pictures can start again
 // With the secret PAYKITA_KEY (a pk_live_ key of PayKita, https://pay.digikita.id/documentation) payment is automatic instead: no proof, no approval.
-//   POST   /api/booth/order      { name } → a PayKita order: { id, pay_amount, qris, checkout_url, expires_at }. The buyer pays exactly pay_amount
+//   POST   /api/booth/order      { name, phone? } → a PayKita order: { id, pay_amount, qris, checkout_url, expires_at }. The buyer pays exactly pay_amount
+//   POST   /api/booth/order/cancel  { id } cancels it at PayKita too (or gives the ticket, when it was paid meanwhile)
 //   GET    /api/booth/order?id=  asks PayKita about that order; once it is paid → { status: 'paid', key, no, name }, a ticket that is approved already
 //   GET    /api/booth/remote     admin key: every ticket. PUT { key, ok: true|false } approves one, or rejects it and deletes its pictures
 import { DurableObject } from 'cloudflare:workers';
-import { clean, DEV, getRole, json, readConfig } from './admin.js';
+import { clean, DEV, getRole, json, normPhone, readConfig } from './admin.js';
 import { findPass, parsePass } from './checkin.js';
 import { checkLocked, dropProof, MAX_BODY, readProof, saveProof, TOO_BIG } from './proof.js';
 import { checkProof } from './verify.js';
@@ -55,6 +56,8 @@ export class PhotoBooth extends DurableObject {
     // sessions.ticket: the remote ticket a session belongs to, NULL for the booth at the venue
     // PayKita orders of the photobooth remote; `key` is the ticket once the order is paid
     this.sql.exec('CREATE TABLE IF NOT EXISTS orders (id TEXT PRIMARY KEY, name TEXT NOT NULL, amount INTEGER NOT NULL, at INTEGER NOT NULL, key TEXT)');
+    // phone: optional, typed by the buyer so the committee can reach them
+    for (const t of ['remote', 'orders']) if (!this.sql.exec(`PRAGMA table_info(${t})`).toArray().some(c => c.name === 'phone')) this.sql.exec(`ALTER TABLE ${t} ADD COLUMN phone TEXT NOT NULL DEFAULT ''`);
     if (!this.sql.exec('PRAGMA table_info(sessions)').toArray().some(c => c.name === 'ticket')) this.sql.exec('ALTER TABLE sessions ADD COLUMN ticket TEXT');
   }
   addToken() {
@@ -102,10 +105,10 @@ export class PhotoBooth extends DurableObject {
 
   /* photobooth remote */
   hasHash(hash) { return this.sql.exec('SELECT 1 FROM remote WHERE hash = ?', hash).toArray().length > 0; }
-  buy(name, proof, hash, review, ok = 0) {
+  buy(name, proof, hash, review, ok = 0, phone = '') {
     if (this.hasHash(hash)) return null;
     const key = crypto.randomUUID(), n = this.sql.exec('SELECT COUNT(*) AS n FROM remote').one().n + 1, no = 'R' + String(n).padStart(2, '0');
-    this.sql.exec('INSERT INTO remote (key, no, name, proof, hash, review, ok, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', key, no, name, proof, hash, review ? 1 : 0, ok, Date.now());
+    this.sql.exec('INSERT INTO remote (key, no, name, proof, hash, review, ok, at, phone) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', key, no, name, proof, hash, review ? 1 : 0, ok, Date.now(), phone);
     return { key, no, name };
   }
   ticket(key) { return this.sql.exec('SELECT * FROM remote WHERE key = ?', key).toArray()[0] ?? null; }
@@ -130,13 +133,13 @@ export class PhotoBooth extends DurableObject {
   tickets() {
     return this.sql.exec('SELECT * FROM remote ORDER BY at DESC').toArray().map(({ hash, ...t }) => { const s = this.lastOf(t.key); return { ...t, review: !!t.review, paykita: hash.startsWith('paykita:') ? hash.slice(8) : null, session: s && { ...this.state(s), ...forGuest(s) } }; });
   }
-  addOrder(id, name, amount) { this.sql.exec('INSERT OR IGNORE INTO orders (id, name, amount, at) VALUES (?, ?, ?, ?)', id, name, amount, Date.now()); }
+  addOrder(id, name, amount, phone = '') { this.sql.exec('INSERT OR IGNORE INTO orders (id, name, amount, at, phone) VALUES (?, ?, ?, ?, ?)', id, name, amount, Date.now(), phone); }
   order(id) { return this.sql.exec('SELECT * FROM orders WHERE id = ?', id).toArray()[0] ?? null; }
   // PayKita says the order is paid: its ticket, made once and approved at once (the payment was seen by PayKita itself)
   paidOrder(id) {
     const o = this.order(id);
     if (!o) return null;
-    if (!o.key) { const t = this.buy(o.name, '', 'paykita:' + id, false, 1); this.sql.exec('UPDATE orders SET key = ? WHERE id = ?', t.key, id); return t; }
+    if (!o.key) { const t = this.buy(o.name, '', 'paykita:' + id, false, 1, o.phone); this.sql.exec('UPDATE orders SET key = ? WHERE id = ?', t.key, id); return t; }
     const t = this.ticket(o.key); return { key: t.key, no: t.no, name: t.name };
   }
   // → the ids of the ticket's sessions, whose pictures go when it is rejected
@@ -192,8 +195,9 @@ async function buy(request, env, ctx) {
   const { boothPrice } = await readConfig(env.RSVP);
   if (!boothPrice) return json({ error: 'Photobooth remote sedang tutup' }, 403);
   if (Number(request.headers.get('content-length')) > MAX_BODY) return json({ error: TOO_BIG }, 413);
-  const body = await readBody(request), name = clean(body.name, 60);
+  const body = await readBody(request), name = clean(body.name, 60), phone = phoneOf(body.phone);
   if (name.length < 2) return json({ error: 'Isi nama kamu dulu' }, 400);
+  if (phone === null) return json({ error: 'Nomor HP tidak valid' }, 400);
   if (!body.proof) return json({ error: 'Upload bukti bayar dulu ya' }, 400);
   const proof = readProof(body.proof);
   if (proof.error) return json({ error: proof.error, badProof: true }, 400);
@@ -205,10 +209,13 @@ async function buy(request, env, ctx) {
   const check = await checkProof(env, proof.b64, boothPrice, 'booth');
   if (check.error) return json({ error: check.error, badProof: true }, 400);
   const id = await saveProof(env.RSVP, proof.bytes);
-  const t = await booth(ctx).buy(name, id, hash, check.review);
+  const t = await booth(ctx).buy(name, id, hash, check.review, 0, phone);
   if (!t) { await dropProof(env.RSVP, { proof: id }); return json({ error: taken, badProof: true }, 409); } // the same picture sent twice at once
   return json(t);
 }
+
+// the optional phone number of a buyer: '' when left empty, null when it is not a number
+const phoneOf = p => { const v = clean(p, 20); return !v ? '' : /^[\d+\s().-]+$/.test(v) && normPhone(v) ? v : null; };
 
 // PayKita, called from here only: the key never reaches a browser
 const PAYKITA = 'https://pay.digikita.id/api';
@@ -225,14 +232,15 @@ async function newOrder(request, env, ctx) {
   const { boothPrice } = await readConfig(env.RSVP);
   if (!boothPrice) return json({ error: 'Photobooth remote sedang tutup' }, 403);
   if (!env.PAYKITA_KEY) return json({ error: 'Pembayaran otomatis belum dipasang' }, 503);
-  const name = clean((await readBody(request)).name, 60);
+  const body = await readBody(request), name = clean(body.name, 60), phone = phoneOf(body.phone);
   if (name.length < 2) return json({ error: 'Isi nama kamu dulu' }, 400);
+  if (phone === null) return json({ error: 'Nomor HP tidak valid' }, 400);
   const { success } = await env.CHECK_LIMIT.limit({ key: request.headers.get('cf-connecting-ip') || 'local' });
   if (!success) return json({ error: 'Terlalu banyak percobaan, tunggu sebentar' }, 429);
   let o;
   try { o = await paykita(env, '/orders', { base_amount: boothPrice, reference: 'ikobasik-remote', ttl_seconds: 900 }); }
   catch (e) { return json({ error: 'Pembayaran sedang bermasalah, coba lagi sebentar' }, 502); }
-  await booth(ctx).addOrder(o.id, name, o.pay_amount);
+  await booth(ctx).addOrder(o.id, name, o.pay_amount, phone);
   return json({ id: o.id, pay_amount: o.pay_amount, qris: o.qris, checkout_url: o.checkout_url, expires_at: o.expires_at });
 }
 
@@ -247,6 +255,21 @@ async function orderStatus(env, ctx, url) {
   try { o = await paykita(env, '/orders/' + id); } catch { return json({ status: 'unknown' }); } // asked again on the next poll
   if (o.status !== 'paid') return json({ status: o.status });
   return json({ status: 'paid', ...(await booth(ctx).paidOrder(id)) });
+}
+
+// POST /api/booth/order/cancel { id }: the buyer pressed Batal, so the QRIS stops working at PayKita too. Paid in the meantime: the ticket after all
+async function cancelOrder(request, env, ctx) {
+  const id = String((await readBody(request)).id || '');
+  const mine = ORDER_ID.test(id) && await booth(ctx).order(id);
+  if (!mine) return json({ error: 'Order tidak ditemukan' }, 404);
+  if (mine.key) return json({ status: 'paid', ...(await booth(ctx).paidOrder(id)) });
+  if (!env.PAYKITA_KEY) return json({ error: 'Pembayaran otomatis belum dipasang' }, 503);
+  try { await paykita(env, `/orders/${id}/cancel`, {}); return json({ status: 'cancelled' }); }
+  catch (e) {
+    let o; try { o = await paykita(env, '/orders/' + id); } catch { return json({ error: 'Gagal membatalkan, coba lagi' }, 502); }
+    if (o.status === 'paid') return json({ status: 'paid', ...(await booth(ctx).paidOrder(id)) });
+    return o.status === 'pending' ? json({ error: 'Gagal membatalkan, coba lagi' }, 502) : json({ status: o.status }); // expired or cancelled already
+  }
 }
 
 // the session a remote key may touch
@@ -270,6 +293,7 @@ export async function boothRoute(request, env, ctx, url) {
   if (route === 'POST buy') return buy(request, env, ctx);
   if (route === 'POST order') return newOrder(request, env, ctx);
   if (route === 'GET order') return orderStatus(env, ctx, url);
+  if (route === 'POST order/cancel') return cancelOrder(request, env, ctx);
 
   if (route.endsWith(' remote')) {
     if (!env.ADMIN_KEY && !DEV) return json({ error: 'ADMIN_KEY belum dipasang' }, 503);
