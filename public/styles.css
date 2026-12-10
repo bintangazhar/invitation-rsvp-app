@@ -601,7 +601,7 @@ html.catcur-on .rdx :is(button,a){cursor:var(--cur-pointer)} /* the animated cat
 
 /* receipt on the upload buttons, the partner of the floppy disk: the lines get printed, then the paid stamp pops on and a sparkle twinkles */
 .rcpt{flex:none;display:block;width:32px;height:32px;transform:rotate(-6deg);filter:drop-shadow(2px 2px 0 #16131C)}
-.pill.rcp{display:inline-flex;align-items:center;gap:8px;padding-left:8px}
+.pill.rcp{display:inline-flex;align-items:center;justify-content:center;gap:8px}
 .pill.rcp .rcpt{width:28px;height:28px}.pill.rcp .rcpt svg{width:28px;height:28px}
 .rcpt svg{display:block;overflow:visible}
 .rc-l{stroke-dasharray:12;animation:rc-print 3s linear infinite}
