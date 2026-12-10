@@ -824,7 +824,12 @@
     rdDirty = true; li.scrollIntoView({ block: 'nearest' }); return true;
   };
   rdRows.addEventListener('click', e => { const m = e.target.closest('[data-move]'); if (m) rdMove(m.closest('li'), m.dataset.move < 0); }); // the same without dragging
-  rdRows.addEventListener('click', e => { const b = e.target.closest('.arow-x'); if (b) { b.closest('li').remove(); rdDirty = true; } }); // nothing is final until it is saved
+  rdRows.addEventListener('click', e => {
+    const b = e.target.closest('.arow-x');
+    if (b && confirm('Hapus acara ini dari rundown? Perubahan baru berlaku setelah kamu menekan “Simpan rundown”.')) {
+      b.closest('li').remove(); rdDirty = true;
+    }
+  }); // nothing is final until it is saved
   /* drag an item by its grip. The dragged block stays put in the DOM (moving it would drop the pointer) and its neighbours hop over it. */
   let drag = null;
   const rdPlace = () => {
