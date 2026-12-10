@@ -17,6 +17,9 @@
 //          start, frame, back, done and upload, nothing else. Its number is "R01", "R02", … and is printed on the frame instead of a pass number
 //   GET    /api/booth/ticket     (Remote key) the ticket, and the state of its session
 //   POST   /api/booth/start      (Remote key) starts the session, or continues it; a session that ended without pictures can start again
+// With the secret PAYKITA_KEY (a pk_live_ key of PayKita, https://pay.digikita.id/documentation) payment is automatic instead: no proof, no approval.
+//   POST   /api/booth/order      { name } → a PayKita order: { id, pay_amount, qris, checkout_url, expires_at }. The buyer pays exactly pay_amount
+//   GET    /api/booth/order?id=  asks PayKita about that order; once it is paid → { status: 'paid', key, no, name }, a ticket that is approved already
 //   GET    /api/booth/remote     admin key: every ticket. PUT { key, ok: true|false } approves one, or rejects it and deletes its pictures
 import { DurableObject } from 'cloudflare:workers';
 import { clean, DEV, getRole, json, readConfig } from './admin.js';
@@ -50,6 +53,8 @@ export class PhotoBooth extends DurableObject {
     // ok: 0 waiting for the committee, 1 approved (pictures in the shared gallery), -1 rejected (pictures deleted)
     this.sql.exec('CREATE TABLE IF NOT EXISTS remote (key TEXT PRIMARY KEY, no TEXT NOT NULL, name TEXT NOT NULL, proof TEXT NOT NULL, hash TEXT NOT NULL UNIQUE, review INTEGER NOT NULL DEFAULT 0, ok INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL)');
     // sessions.ticket: the remote ticket a session belongs to, NULL for the booth at the venue
+    // PayKita orders of the photobooth remote; `key` is the ticket once the order is paid
+    this.sql.exec('CREATE TABLE IF NOT EXISTS orders (id TEXT PRIMARY KEY, name TEXT NOT NULL, amount INTEGER NOT NULL, at INTEGER NOT NULL, key TEXT)');
     if (!this.sql.exec('PRAGMA table_info(sessions)').toArray().some(c => c.name === 'ticket')) this.sql.exec('ALTER TABLE sessions ADD COLUMN ticket TEXT');
   }
   addToken() {
@@ -97,10 +102,10 @@ export class PhotoBooth extends DurableObject {
 
   /* photobooth remote */
   hasHash(hash) { return this.sql.exec('SELECT 1 FROM remote WHERE hash = ?', hash).toArray().length > 0; }
-  buy(name, proof, hash, review) {
+  buy(name, proof, hash, review, ok = 0) {
     if (this.hasHash(hash)) return null;
     const key = crypto.randomUUID(), n = this.sql.exec('SELECT COUNT(*) AS n FROM remote').one().n + 1, no = 'R' + String(n).padStart(2, '0');
-    this.sql.exec('INSERT INTO remote (key, no, name, proof, hash, review, at) VALUES (?, ?, ?, ?, ?, ?, ?)', key, no, name, proof, hash, review ? 1 : 0, Date.now());
+    this.sql.exec('INSERT INTO remote (key, no, name, proof, hash, review, ok, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', key, no, name, proof, hash, review ? 1 : 0, ok, Date.now());
     return { key, no, name };
   }
   ticket(key) { return this.sql.exec('SELECT * FROM remote WHERE key = ?', key).toArray()[0] ?? null; }
@@ -123,7 +128,16 @@ export class PhotoBooth extends DurableObject {
     return this.state(this.sql.exec('SELECT * FROM sessions WHERE pass = ?', pass).one());
   }
   tickets() {
-    return this.sql.exec('SELECT * FROM remote ORDER BY at DESC').toArray().map(({ hash, ...t }) => { const s = this.lastOf(t.key); return { ...t, review: !!t.review, session: s && { ...this.state(s), ...forGuest(s) } }; });
+    return this.sql.exec('SELECT * FROM remote ORDER BY at DESC').toArray().map(({ hash, ...t }) => { const s = this.lastOf(t.key); return { ...t, review: !!t.review, paykita: hash.startsWith('paykita:') ? hash.slice(8) : null, session: s && { ...this.state(s), ...forGuest(s) } }; });
+  }
+  addOrder(id, name, amount) { this.sql.exec('INSERT OR IGNORE INTO orders (id, name, amount, at) VALUES (?, ?, ?, ?)', id, name, amount, Date.now()); }
+  order(id) { return this.sql.exec('SELECT * FROM orders WHERE id = ?', id).toArray()[0] ?? null; }
+  // PayKita says the order is paid: its ticket, made once and approved at once (the payment was seen by PayKita itself)
+  paidOrder(id) {
+    const o = this.order(id);
+    if (!o) return null;
+    if (!o.key) { const t = this.buy(o.name, '', 'paykita:' + id, false, 1); this.sql.exec('UPDATE orders SET key = ? WHERE id = ?', t.key, id); return t; }
+    const t = this.ticket(o.key); return { key: t.key, no: t.no, name: t.name };
   }
   // → the ids of the ticket's sessions, whose pictures go when it is rejected
   judge(key, ok) {
@@ -196,6 +210,45 @@ async function buy(request, env, ctx) {
   return json(t);
 }
 
+// PayKita, called from here only: the key never reaches a browser
+const PAYKITA = 'https://pay.digikita.id/api';
+async function paykita(env, path, body) {
+  const r = await fetch(PAYKITA + path, { method: body ? 'POST' : 'GET', headers: { 'x-api-key': env.PAYKITA_KEY, ...(body ? { 'content-type': 'application/json' } : {}) }, body: body && JSON.stringify(body), signal: AbortSignal.timeout(15_000) });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok || !data.ok) { console.error('paykita', path, r.status, data.error); throw Object.assign(new Error(data.error?.message || 'PayKita tidak menjawab'), { code: data.error?.code }); }
+  return data.data;
+}
+const ORDER_ID = /^pay_[A-Za-z0-9]{4,64}$/;
+
+// POST /api/booth/order: a QRIS with the exact amount to pay, made by PayKita
+async function newOrder(request, env, ctx) {
+  const { boothPrice } = await readConfig(env.RSVP);
+  if (!boothPrice) return json({ error: 'Photobooth remote sedang tutup' }, 403);
+  if (!env.PAYKITA_KEY) return json({ error: 'Pembayaran otomatis belum dipasang' }, 503);
+  const name = clean((await readBody(request)).name, 60);
+  if (name.length < 2) return json({ error: 'Isi nama kamu dulu' }, 400);
+  const { success } = await env.CHECK_LIMIT.limit({ key: request.headers.get('cf-connecting-ip') || 'local' });
+  if (!success) return json({ error: 'Terlalu banyak percobaan, tunggu sebentar' }, 429);
+  let o;
+  try { o = await paykita(env, '/orders', { base_amount: boothPrice, reference: 'ikobasik-remote', ttl_seconds: 900 }); }
+  catch (e) { return json({ error: 'Pembayaran sedang bermasalah, coba lagi sebentar' }, 502); }
+  await booth(ctx).addOrder(o.id, name, o.pay_amount);
+  return json({ id: o.id, pay_amount: o.pay_amount, qris: o.qris, checkout_url: o.checkout_url, expires_at: o.expires_at });
+}
+
+// GET /api/booth/order?id=: polled by the page while the buyer pays
+async function orderStatus(env, ctx, url) {
+  const id = url.searchParams.get('id') || '';
+  const mine = ORDER_ID.test(id) && await booth(ctx).order(id);
+  if (!mine) return json({ error: 'Order tidak ditemukan' }, 404);
+  if (mine.key) return json({ status: 'paid', ...(await booth(ctx).paidOrder(id)) });
+  if (!env.PAYKITA_KEY) return json({ error: 'Pembayaran otomatis belum dipasang' }, 503);
+  let o;
+  try { o = await paykita(env, '/orders/' + id); } catch { return json({ status: 'unknown' }); } // asked again on the next poll
+  if (o.status !== 'paid') return json({ status: o.status });
+  return json({ status: 'paid', ...(await booth(ctx).paidOrder(id)) });
+}
+
 // the session a remote key may touch
 const ownSession = async (ctx, key, id) => { const s = UUID.test(id) && await booth(ctx).get(id); return s && s.ticket === key ? s : null; };
 
@@ -215,6 +268,8 @@ export async function boothRoute(request, env, ctx, url) {
   const route = `${request.method} ${url.pathname.slice('/api/booth/'.length)}`;
 
   if (route === 'POST buy') return buy(request, env, ctx);
+  if (route === 'POST order') return newOrder(request, env, ctx);
+  if (route === 'GET order') return orderStatus(env, ctx, url);
 
   if (route.endsWith(' remote')) {
     if (!env.ADMIN_KEY && !DEV) return json({ error: 'ADMIN_KEY belum dipasang' }, 503);

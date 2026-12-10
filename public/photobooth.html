@@ -9,7 +9,7 @@
 <link rel="icon" href="favicon.svg?v=1" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@400;500;700;900&family=Space+Grotesk:wght@400;500;600;700&family=Silkscreen&family=Pacifico&display=swap">
-<link rel="stylesheet" href="styles.css?v=effdad4791">
+<link rel="stylesheet" href="styles.css?v=1a19b6bb0b">
 <link rel="stylesheet" href="photobooth.css">
 </head>
 <body class="booth">
@@ -50,19 +50,29 @@
       <div class="panel-bar"><span class="pix">bayar_sesi.exe</span><span><i></i><i></i><i></i></span></div>
       <div class="panel-body">
         <div><div class="pix muted">Total bayar</div><div class="pay-sum js-price">Rp10.000</div></div>
-        <img class="pay-qr" id="buy-qr" src="assets/qris-remote.jpg?v=2" width="770" height="910" alt="Kode QRIS untuk membayar sesi photobooth">
-        <button type="button" class="pill" id="buy-save">Simpan gambar QRIS</button>
-        <p class="ci-note muted">Simpan gambarnya, lalu pilih dari galeri di menu scan QRIS aplikasi bank atau e-wallet kamu. Isi nominalnya sesuai total di atas.</p>
+        <img class="pay-qr js-manual" id="buy-qr" src="assets/qris-remote.jpg?v=2" width="770" height="910" alt="Kode QRIS untuk membayar sesi photobooth">
+        <button type="button" class="pill js-manual" id="buy-save">Simpan gambar QRIS</button>
+        <p class="ci-note muted js-manual">Simpan gambarnya, lalu pilih dari galeri di menu scan QRIS aplikasi bank atau e-wallet kamu. Isi nominalnya sesuai total di atas.</p>
         <div class="field"><label class="pix muted" for="buy-name">Nama kamu</label><input id="buy-name" autocomplete="name" maxlength="60" aria-describedby="buy-err"></div>
-        <div class="pix muted">Bukti bayar</div>
-        <img class="pay-proof" id="buy-img" alt="Bukti bayar yang dipilih" hidden>
-        <button type="button" class="pill rcp nudge" id="buy-pick"><span class="rcpt" aria-hidden="true"><svg width="32" height="32" viewBox="0 0 32 32" stroke="#16131C" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round">
+        <div class="pix muted js-manual">Bukti bayar</div>
+        <img class="pay-proof js-manual" id="buy-img" alt="Bukti bayar yang dipilih" hidden>
+        <button type="button" class="pill rcp nudge js-manual" id="buy-pick"><span class="rcpt" aria-hidden="true"><svg width="32" height="32" viewBox="0 0 32 32" stroke="#16131C" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round">
         <g class="rc-p"><path d="M6 2h20v27l-3.33-2.5L19.33 29 16 26.5 12.67 29 9.33 26.5 6 29z" fill="#fff"/><path d="M6 2h20v6H6z" fill="#FF3EA5"/>
         <path class="rc-l" d="M10 13h12"/><path class="rc-l rc-l2" d="M10 17h12"/><path class="rc-l rc-l3" d="M10 21h7"/></g>
         <g class="rc-s"><circle cx="24" cy="23" r="6" fill="#B6F25C"/><path d="M21 23l2.2 2.2L27 20.8" fill="none" stroke-width="2"/></g>
         <path class="rc-k" d="M4 4v5M1.5 6.5h5" stroke="#FF3EA5"/>
       </svg></span><span class="lbl">Upload bukti bayar</span></button>
         <input id="buy-file" type="file" accept="image/*" hidden>
+        <!-- PayKita (src/booth.js): a QRIS with the exact amount; the page goes on by itself once the payment is in -->
+        <div class="bt-order" id="order" hidden>
+          <div><div class="pix muted">Bayar persis</div><div class="pay-sum" id="order-sum"></div><p class="ci-note muted" id="order-note"></p></div>
+          <div class="bt-oqr" id="order-qr" role="img" aria-label="Kode QRIS untuk membayar sesi photobooth"></div>
+          <button type="button" class="pill" id="order-save">Simpan gambar QRIS</button>
+          <a class="pill bt-link" id="order-open" target="_blank" rel="noopener">Buka halaman bayar</a>
+          <p class="ci-note muted">Simpan gambarnya, lalu pilih dari galeri di menu scan QRIS aplikasi bank atau e-wallet kamu. Nominalnya sudah terisi. Halaman ini lanjut sendiri begitu pembayaranmu masuk.</p>
+          <p class="bt-wait" id="order-st" role="status">Menunggu pembayaran…</p>
+          <button type="button" class="pill" id="order-x">Batal</button>
+        </div>
         <div class="err" id="buy-err" role="alert"></div>
         <button class="btn" type="submit" id="buy-go">Bayar &amp; mulai</button>
       </div>
@@ -153,7 +163,7 @@
 </dialog>
 <div class="toast" id="toast" role="status"></div>
 
-<script src="vendor/qrcode.js?v=effdad4791"></script>
+<script src="vendor/qrcode.js?v=1a19b6bb0b"></script>
 <script src="photobooth-frames.js"></script>
 <script src="photobooth.js"></script>
 </body>

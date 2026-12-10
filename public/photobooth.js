@@ -530,7 +530,7 @@
     if (screen === 'done' && ses) {
       const mine = left.filter(x => x.sid === ses.id).length;
       $('#up').textContent = REMOTE
-        ? (mine && problem ? 'Fotomu aman di HP ini dan diupload otomatis begitu tersambung. Jangan tutup halaman ini dulu.' : mine ? `Mengupload fotomu, ${mine} file lagi… Jangan tutup halaman ini dulu.` : todo.some(j => j.id === ses.id) ? 'Foto sudah siap. Versi live sedang dibuat, jangan tutup halaman ini dulu…' : 'Foto dan versi live sudah siap. Fotomu masuk galeri bersama setelah panitia mengecek pembayaranmu.')
+        ? (mine && problem ? 'Fotomu aman di HP ini dan diupload otomatis begitu tersambung. Jangan tutup halaman ini dulu.' : mine ? `Mengupload fotomu, ${mine} file lagi… Jangan tutup halaman ini dulu.` : todo.some(j => j.id === ses.id) ? 'Foto sudah siap. Versi live sedang dibuat, jangan tutup halaman ini dulu…' : (autoPay ? 'Foto dan versi live sudah siap, dan sudah masuk galeri bersama.' : 'Foto dan versi live sudah siap. Fotomu masuk galeri bersama setelah panitia mengecek pembayaranmu.'))
         : mine && problem ? 'Fotomu aman di sini dan diupload otomatis begitu tersambung. Scan QR-nya sekarang, buka lagi nanti.' : mine ? `Mengupload fotomu, ${mine} file lagi…` : todo.some(j => j.id === ses.id) ? 'Foto sudah siap. Versi live sedang dibuat…' : 'Foto dan versi live sudah siap di HP kamu.';
     }
     const n = left.length; $('#open-set').textContent = n && problem ? `Pengaturan · ${n} belum terupload` : 'Pengaturan';
@@ -586,6 +586,7 @@
     $('#had').hidden = !s?.files.length; if (s) $('#had-link').href = '/galeri#' + s.id;
     $('#buy-name').value ||= store.get('name') || '';
     show('pay'); $('#s-pay').scrollTop = 0;
+    if (store.get('order')) showOrder(JSON.parse(store.get('order'))); // came back from the payment app
   }
   $('#ready-go').addEventListener('click', async e => {
     const btn = e.currentTarget; btn.disabled = true; $('#ready-err').textContent = '';
@@ -625,17 +626,72 @@
     } catch { toast('Gagal menyimpan QRIS, coba lagi'); }
     btn.disabled = false;
   });
+  /* PayKita (config.autoPay): the server makes an order with a QRIS of the exact amount, and this page asks every few seconds whether it is paid.
+     The order is kept on this phone, so leaving for the payment app and coming back goes on with it. */
+  let autoPay = false, price = 0, orderT, cfgOk;
+  const config = new Promise(ok => { cfgOk = ok; });
+  const ticketIn = d => { store.set('remote', d.key); store.set('ticket', JSON.stringify({ no: d.no, name: d.name })); proofSet(''); showReady(d); };
+  const clearOrder = () => { clearTimeout(orderT); store.set('order', null); $('#buy').classList.remove('paying'); $('#order').hidden = true; $('#order-qr').innerHTML = ''; };
+  function showOrder(o) {
+    $('#buy').classList.add('paying'); $('#order').hidden = false; $('#buy-err').textContent = '';
+    $('#order-sum').textContent = rupiah(o.pay_amount);
+    $('#order-note').textContent = o.pay_amount !== o.base ? `Ada tambahan Rp${(o.pay_amount - o.base).toLocaleString('id-ID')} sebagai penanda supaya pembayaranmu dikenali otomatis. Bayar persis nominal ini.` : 'Bayar persis nominal ini supaya pembayaranmu dikenali otomatis.';
+    const qr = qrcode(0, 'M'); qr.addData(o.qris); qr.make(); $('#order-qr').innerHTML = qr.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
+    $('#order-open').href = o.checkout_url; $('#order-open').hidden = !o.checkout_url;
+    poll();
+  }
+  const left = o => { const s = Math.max(0, Math.round((Date.parse(o.expires_at) - Date.now()) / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+  async function poll() {
+    clearTimeout(orderT);
+    const o = JSON.parse(store.get('order') || 'null'); if (!o || screen !== 'pay') return;
+    let r, d = {};
+    try { r = await fetch('/api/booth/order?id=' + encodeURIComponent(o.id), { signal: AbortSignal.timeout(20_000) }); d = await r.json(); } catch {}
+    if (store.get('order') !== JSON.stringify(o)) return; // cancelled meanwhile
+    if (d.status === 'paid') { clearOrder(); beep(880); toast('Pembayaran diterima!'); return ticketIn(d); }
+    if (r?.status === 404 || d.status === 'expired' || d.status === 'cancelled') { clearOrder(); $('#buy-err').textContent = 'Waktu bayarnya habis. Kalau sudah terlanjur bayar, hubungi panitia.'; return; }
+    $('#order-st').textContent = `Menunggu pembayaran… sisa ${left(o)}`;
+    orderT = setTimeout(poll, document.hidden ? 15_000 : 4000);
+  }
+  addEventListener('visibilitychange', () => { if (!document.hidden && store.get('order')) poll(); });
+  $('#order-x').addEventListener('click', () => { if (confirm('Batalkan pembayaran ini? Kalau sudah terlanjur bayar, jangan dibatalkan, tunggu saja di halaman ini.')) clearOrder(); });
+  $('#order-save').addEventListener('click', async e => {
+    const o = JSON.parse(store.get('order') || 'null'); if (!o) return;
+    const btn = e.currentTarget; btn.disabled = true;
+    try {
+      const qr = qrcode(0, 'M'); qr.addData(o.qris); qr.make();
+      const n = qr.getModuleCount(), cell = 12, pad = 4 * cell, size = n * cell + 2 * pad, cv = document.createElement('canvas'); cv.width = size; cv.height = size + 90;
+      const c = cv.getContext('2d'); c.fillStyle = '#fff'; c.fillRect(0, 0, cv.width, cv.height); c.fillStyle = '#000';
+      for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (qr.isDark(y, x)) c.fillRect(pad + x * cell, pad + y * cell, cell, cell);
+      c.font = '700 44px sans-serif'; c.textAlign = 'center'; c.fillText(rupiah(o.pay_amount), size / 2, size + 50);
+      const file = new File([await new Promise(ok => cv.toBlob(ok, 'image/png'))], `qris-photobooth-${o.pay_amount}.png`, { type: 'image/png' });
+      if (isIOS && navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file] }).catch(() => {});
+      else { const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); toast('QRIS tersimpan'); }
+    } catch { toast('Gagal menyimpan QRIS, coba lagi'); }
+    btn.disabled = false;
+  });
+
   $('#buy').addEventListener('submit', async e => {
     e.preventDefault();
     const name = $('#buy-name').value.trim().replace(/\s+/g, ' '), err = $('#buy-err');
     if (name.length < 2) { err.textContent = 'Isi nama kamu dulu'; $('#buy-name').focus(); return; }
+    await config;
+    if (autoPay) {
+      err.textContent = ''; const btn = $('#buy-go'); btn.disabled = true; btn.textContent = 'Menyiapkan QRIS…';
+      try {
+        const r = await fetch('/api/booth/order', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name }), signal: AbortSignal.timeout(30_000) });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok) err.textContent = d.error || 'Gagal, coba lagi';
+        else { store.set('name', name); const o = { ...d, base: price }; store.set('order', JSON.stringify(o)); showOrder(o); }
+      } catch { err.textContent = 'Koneksi gagal, coba lagi'; }
+      btn.disabled = false; btn.textContent = 'Bayar & mulai'; return;
+    }
     if (!proof) { err.textContent = 'Upload bukti bayarnya dulu ya'; return; }
     err.textContent = ''; const btn = $('#buy-go'); btn.disabled = true; btn.textContent = 'Mengecek bukti bayar…';
     try {
       const r = await fetch('/api/booth/buy', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, proof }), signal: AbortSignal.timeout(40_000) });
       const data = await r.json().catch(() => ({}));
       if (!r.ok) { if (data.badProof) proofSet(''); err.textContent = data.error || 'Gagal, coba lagi'; }
-      else { store.set('remote', data.key); store.set('ticket', JSON.stringify({ no: data.no, name: data.name })); store.set('name', name); proofSet(''); showReady(data); }
+      else { store.set('name', name); ticketIn(data); }
     } catch { err.textContent = 'Koneksi gagal, coba lagi'; }
     btn.disabled = false; btn.textContent = 'Bayar & mulai';
   });
@@ -644,9 +700,10 @@
     $('#done-t').textContent = 'Fotomu sudah jadi'; $('#open-mine').hidden = false;
     document.title = 'Photobooth remote · IKOBASIK 4.0';
     fetch('/api/config').then(r => r.json()).then(c => {
+      price = c.boothPrice; autoPay = !!c.autoPay; $('#buy').classList.toggle('auto', autoPay);
       $$('.js-price').forEach(el => { el.textContent = c.boothPrice ? rupiah(c.boothPrice) : 'Tutup'; });
       if (!c.boothPrice) { $('#buy-go').disabled = true; $('#buy-err').textContent = 'Photobooth remote sedang tutup.'; }
-    }).catch(() => {});
+    }).catch(() => {}).finally(cfgOk);
   }
 
   /* sound: a short beep; browsers allow it after the first tap on the page */

@@ -83,7 +83,7 @@ export async function listAll(kv) {
 export async function getConfig(request, env) {
   if (!env.RSVP) return json({ error: 'KV belum di-bind' }, 500);
   const [config, qris] = await Promise.all([readConfig(env.RSVP), readQris(env.RSVP)]);
-  return json({ ...config, qris });
+  return json({ ...config, qris, autoPay: !!env.PAYKITA_KEY }); // autoPay: the photobooth remote is paid through PayKita, src/booth.js
 }
 
 export async function adminRoute(request, env, ctx, path) {
