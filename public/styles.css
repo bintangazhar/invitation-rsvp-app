@@ -598,3 +598,22 @@ html.catcur-on .rdx :is(button,a){cursor:var(--cur-pointer)} /* the animated cat
 [data-theme=dark] .pass::after{opacity:.1}
 /* zoomed in, or a phone on its side: the card keeps a readable size and the page scrolls, instead of shrinking the text again */
 @media (max-height:480px){#view-invite{overflow:auto}#view-invite>*{flex:none}.stage{height:600px}}
+
+/* receipt on the upload buttons, the partner of the floppy disk: the lines get printed, then the paid stamp pops on and a sparkle twinkles */
+.rcpt{flex:none;display:block;width:32px;height:32px;transform:rotate(-6deg);filter:drop-shadow(2px 2px 0 #16131C)}
+.pill.rcp{display:inline-flex;align-items:center;gap:8px;padding-left:8px}
+.pill.rcp .rcpt{width:28px;height:28px}.pill.rcp .rcpt svg{width:28px;height:28px}
+.rcpt svg{display:block;overflow:visible}
+.rc-l{stroke-dasharray:12;animation:rc-print 3s linear infinite}
+.rc-l2{animation-name:rc-print2}.rc-l3{animation-name:rc-print3}
+.rc-p{animation:rc-bump 3s ease-in-out infinite}
+.rc-s,.rc-k{transform-box:fill-box;transform-origin:center}
+.rc-s{animation:rc-stamp 3s ease-in-out infinite}
+.rc-k{animation:rc-twinkle 3s ease-in-out infinite}
+@keyframes rc-print{0%{stroke-dashoffset:12}18%,100%{stroke-dashoffset:0}}
+@keyframes rc-print2{0%,12%{stroke-dashoffset:12}30%,100%{stroke-dashoffset:0}}
+@keyframes rc-print3{0%,24%{stroke-dashoffset:12}38%,100%{stroke-dashoffset:0}}
+@keyframes rc-stamp{0%,48%{transform:scale(0)}58%{transform:scale(1.35)}66%,94%{transform:scale(1)}100%{transform:scale(0)}}
+@keyframes rc-bump{0%,56%,70%,100%{translate:0 0}60%{translate:0 1.5px}}
+@keyframes rc-twinkle{0%,56%,90%,100%{transform:scale(0);opacity:0}68%{transform:scale(1.2) rotate(20deg);opacity:1}78%{transform:scale(.8) rotate(0);opacity:1}}
+@media (prefers-reduced-motion:reduce){.rc-l,.rc-p,.rc-s,.rc-k{animation:none}.rc-k{opacity:0}}

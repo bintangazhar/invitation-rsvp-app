@@ -178,7 +178,7 @@
   let pfRun = 0; // changes with every picture, so a late answer about an earlier one is ignored
   const pfMsg = (text, kind = '') => { const m = $('#pf-msg'); m.textContent = text; m.dataset.kind = kind; };
   const pfBusy = on => ['#pf-pick', '#f-submit', '#up-send'].forEach(s => { $(s).disabled = on; });
-  const proofSet = b64 => { pfRun++; pfMsg(''); pfBusy(false); proof = b64; const i = $('#pf-img'); i.hidden = !b64; if (b64) i.src = 'data:image/jpeg;base64,' + b64; else i.removeAttribute('src'); $('#pf-pick').textContent = b64 ? 'Ganti bukti bayar' : 'Upload bukti bayar'; };
+  const proofSet = b64 => { pfRun++; pfMsg(''); pfBusy(false); proof = b64; const i = $('#pf-img'); i.hidden = !b64; if (b64) i.src = 'data:image/jpeg;base64,' + b64; else i.removeAttribute('src'); $('#pf-pick .lbl').textContent = b64 ? 'Ganti bukti bayar' : 'Upload bukti bayar'; };
   const proofJpeg = async file => {
     const url = URL.createObjectURL(file);
     try {

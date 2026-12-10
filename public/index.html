@@ -24,7 +24,7 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png?v=1">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@400;500;700;900&family=Space+Grotesk:wght@400;500;600;700&family=Silkscreen&display=swap">
-<link rel="stylesheet" href="styles.css?v=7c453adb02">
+<link rel="stylesheet" href="styles.css?v=f44f494561">
 <script>/* set theme before paint */(function(){var t=localStorage.getItem('ikb-theme');if(t!=='light'&&t!=='dark')t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.dataset.theme=t})();</script>
 </head>
 <body>
@@ -170,7 +170,12 @@
             <p class="ci-note muted" id="pf-later">Belum sempat bayar? Kirim RSVP dulu, buktinya bisa menyusul.</p>
             <img class="pay-proof" id="pf-img" alt="Bukti bayar yang dipilih" hidden>
             <p class="pf-msg" id="pf-msg" role="status"></p>
-            <button type="button" class="pill" id="pf-pick" aria-describedby="pf-msg">Upload bukti bayar</button>
+            <button type="button" class="pill rcp" id="pf-pick" aria-describedby="pf-msg"><span class="rcpt" aria-hidden="true"><svg width="32" height="32" viewBox="0 0 32 32" stroke="#16131C" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round">
+        <g class="rc-p"><path d="M6 2h20v27l-3.33-2.5L19.33 29 16 26.5 12.67 29 9.33 26.5 6 29z" fill="#fff"/><path d="M6 2h20v6H6z" fill="#FF3EA5"/>
+        <path class="rc-l" d="M10 13h12"/><path class="rc-l rc-l2" d="M10 17h12"/><path class="rc-l rc-l3" d="M10 21h7"/></g>
+        <g class="rc-s"><circle cx="24" cy="23" r="6" fill="#B6F25C"/><path d="M21 23l2.2 2.2L27 20.8" fill="none" stroke-width="2"/></g>
+        <path class="rc-k" d="M4 4v5M1.5 6.5h5" stroke="#FF3EA5"/>
+      </svg></span><span class="lbl">Upload bukti bayar</span></button>
             <input id="pf-file" type="file" accept="image/*" hidden>
           </div>
         </div>
@@ -353,7 +358,12 @@
         <path d="M6 17h20v13H6z" fill="#fff"/>
         <g stroke="#FF3EA5" stroke-width="2"><path class="disk-l" d="M9 21h14"/><path class="disk-l" d="M9 25.5h14"/></g>
       </svg></span>Download Day Pass</button>
-      <button class="btn alt" type="button" id="up-open" style="margin-top:12px" hidden>Upload bukti bayar</button>
+      <button class="btn alt" type="button" id="up-open" style="margin-top:12px" hidden><span class="rcpt" aria-hidden="true"><svg width="32" height="32" viewBox="0 0 32 32" stroke="#16131C" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round">
+        <g class="rc-p"><path d="M6 2h20v27l-3.33-2.5L19.33 29 16 26.5 12.67 29 9.33 26.5 6 29z" fill="#fff"/><path d="M6 2h20v6H6z" fill="#FF3EA5"/>
+        <path class="rc-l" d="M10 13h12"/><path class="rc-l rc-l2" d="M10 17h12"/><path class="rc-l rc-l3" d="M10 21h7"/></g>
+        <g class="rc-s"><circle cx="24" cy="23" r="6" fill="#B6F25C"/><path d="M21 23l2.2 2.2L27 20.8" fill="none" stroke-width="2"/></g>
+        <path class="rc-k" d="M4 4v5M1.5 6.5h5" stroke="#FF3EA5"/>
+      </svg></span>Upload bukti bayar</button>
       <button class="btn alt rd-open" type="button" id="rd-open" style="margin-top:12px"><span class="tape" aria-hidden="true"><i class="reel"></i><i class="reel"></i></span>Lihat rundown</button>
       <div class="links"><a id="add-cal" href="https://calendar.google.com/" target="_blank" rel="noopener">Simpan ke kalender</a><button type="button" class="muted" id="cx-open">Batalkan RSVP</button></div>
       <div class="guests" style="margin-top:20px">
@@ -410,7 +420,7 @@
   <form method="dialog"><button class="btn alt">Tutup</button></form>
 </dialog>
 <div class="toast" id="toast" role="status"></div>
-<script src="vendor/qrcode.js?v=7c453adb02"></script>
-<script src="app.js?v=7c453adb02"></script>
+<script src="vendor/qrcode.js?v=f44f494561"></script>
+<script src="app.js?v=f44f494561"></script>
 </body>
 </html>
