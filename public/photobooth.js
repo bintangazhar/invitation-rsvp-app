@@ -7,19 +7,23 @@
   const wait = ms => new Promise(r => setTimeout(r, ms));
   const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
   const no3 = n => String(n).padStart(3, '0');
+  // photobooth remote (/remote): someone's own phone, one paid session per ticket. The ticket's key is kept as 'remote', and per session
+  // as 'key-<session>', so pictures of an earlier ticket still upload after a new one is bought
+  const REMOTE = new URLSearchParams(location.search).has('remote');
+  document.body.classList.toggle('remote', REMOTE);
   let toastT; const toast = m => { const t = $('#toast'); t.textContent = m; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 4000); };
 
   let screen = '', ses = null, frame = FRAMES[0], shots = []; // ses: the running session; shots: one canvas (or null) per slot
   const show = id => {
     screen = id;
     $$('.scr').forEach(s => { s.hidden = s.id !== 's-' + id; });
-    $('#open-set').hidden = id !== 'scan'; $('#cancel').hidden = id !== 'frame' && id !== 'shoot'; $('#quit').close();
+    $('#open-set').hidden = REMOTE || id !== 'scan'; $('#cancel').hidden = id !== 'frame' && id !== 'shoot'; $('#quit').close();
     $('#guest').textContent = ses ? `${ses.name} · No. ${no3(ses.no)}` : '';
     $('#s-' + id).focus({ preventScroll: true });
   };
 
   /* server */
-  const call = async (path, { method = 'POST', body, raw, auth = 'Booth ' + store.get('token') } = {}) => {
+  const call = async (path, { method = 'POST', body, raw, auth = REMOTE ? 'Remote ' + store.get('remote') : 'Booth ' + store.get('token') } = {}) => {
     const r = await fetch('/api/booth/' + path, { method, headers: { authorization: auth }, body: raw ?? (body && JSON.stringify(body)), signal: AbortSignal.timeout(raw ? 90_000 : 12_000) });
     const data = await r.json().catch(() => ({}));
     if (!r.ok) throw Object.assign(new Error(data.error || 'Gagal'), { status: r.status });
@@ -107,8 +111,9 @@
   };
 
   /* 1 · scan */
-  const scanSay = (kind, name, note = '') => { $('#scan-res').dataset.kind = kind; $('#scan-name').textContent = name; $('#scan-note').textContent = note; };
-  const toScan = () => { ses = null; shots = []; $('#clock').hidden = true; show('scan'); scanSay('idle', 'Siap scan'); scanLoop(); pump(); makeLives(); };
+  const scanSay = (kind, name, note = '') => {
+    if (REMOTE) { if (kind !== 'idle' || name !== 'Siap scan') toast(name === 'Sesi dibatalkan' ? 'Sesi dibatalkan. Tiketmu masih bisa dipakai.' : note || name); return; } $('#scan-res').dataset.kind = kind; $('#scan-name').textContent = name; $('#scan-note').textContent = note; };
+  const toScan = () => { ses = null; shots = []; $('#clock').hidden = true; if (REMOTE) { remoteHome(); pump(); makeLives(); return; } show('scan'); scanSay('idle', 'Siap scan'); scanLoop(); pump(); makeLives(); };
   async function scanLoop() {
     const v = $('#v-scan');
     if (!(await openCam('scan', v, $('#scan-off')))) return;
@@ -446,7 +451,7 @@
     try {
       for (;;) {
         const job = (await all('lives')).find(j => (failed.get(j.id) || 0) < 3);
-        if (!job || document.hidden || (screen !== 'done' && screen !== 'scan')) break;
+        if (!job || document.hidden || !['done', 'scan', 'pay', 'ready'].includes(screen)) break;
         const name = job.slides || !job.shots.some(Boolean) ? 'live' : 'slide'; let blob = null; wentAway = false; // first the slideshow, then the frame
         try { if (name === 'slide') blob = await renderSlides(job); else if (job.clips.some(Boolean)) blob = await renderLive(job); } catch (e) { if (wentAway) continue; console.error(e); if (name === 'slide' && failed.get(job.id) === 1) { failed.delete(job.id); await tx(['lives'], 'readwrite', t => { t.objectStore('lives').put({ ...job, slides: true }); }); continue; } // no slideshow then, but still the live version
           failed.set(job.id, (failed.get(job.id) || 0) + 1); await wait(1000); continue; }
@@ -488,7 +493,9 @@
       stopCam(); $('#clock').hidden = true;
       URL.revokeObjectURL(resultUrl); resultUrl = URL.createObjectURL(strip);
       const img = $('#result'); img.src = resultUrl; img.hidden = false; $('#result-live').hidden = true; img.style.setProperty('--ar', frame.w / frame.h);
-      const link = `${location.origin}/galeri#${g.id}`, qr = qrcode(0, 'M'); $('#qr').href = link; qr.addData(link); qr.make(); $('#qr').innerHTML = qr.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
+      const link = `${location.origin}/galeri#${g.id}`; $('#open-mine').href = link;
+      if (REMOTE) { $('#up').textContent = 'Mengupload fotomu…'; show('done'); pump(); makeLives(); $('#close').textContent = 'Selesai'; return; }
+      const qr = qrcode(0, 'M'); $('#qr').href = link; qr.addData(link); qr.make(); $('#qr').innerHTML = qr.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
       $('#up').textContent = 'Mengupload fotomu…';
       show('done'); pump(); makeLives();
       let s = 60; clearInterval(closeT);
@@ -497,14 +504,14 @@
     } catch (e) { console.error(e); $('#tip').textContent = 'Fotonya gagal disusun. Tekan Selesai untuk coba lagi.'; $('#finish').hidden = false; $('#go').hidden = true; }
     finally { finishing = false; $('#finish').disabled = $('#go').disabled = false; }
   }
-  const seenEmpty = () => scanSay('already', 'Waktu habis sebelum ada foto', 'Sesimu belum terpakai. Scan lagi kalau sudah siap.');
+  const seenEmpty = () => REMOTE ? toast('Waktu habis sebelum ada foto. Tiketmu belum terpakai, mulai lagi kalau sudah siap.') : scanSay('already', 'Waktu habis sebelum ada foto', 'Sesimu belum terpakai. Scan lagi kalau sudah siap.');
   const closeDone = () => { clearInterval(closeT); if (screen === 'done') toScan(); };
   $('#finish').addEventListener('click', finish); $('#close').addEventListener('click', closeDone);
 
   /* upload queue */
   let pumping = false, pumpT, problem = '';
   async function pump() {
-    if (pumping || !store.get('token')) return;
+    if (pumping || !(REMOTE || store.get('token'))) return;
     pumping = true; clearTimeout(pumpT); problem = '';
     const skip = new Set();
     try {
@@ -512,7 +519,7 @@
       for (;;) {
         const left = await all('queue'); tell(left);
         const x = left.find(i => !skip.has(i.key)); if (!x) break;
-        try { await call(`upload?id=${x.sid}&file=${x.file}`, { method: 'PUT', raw: x.blob }); await tx(['queue'], 'readwrite', t => { t.objectStore('queue').delete(x.key); }); }
+        try { await call(`upload?id=${x.sid}&file=${x.file}`, { method: 'PUT', raw: x.blob, ...(REMOTE ? { auth: 'Remote ' + (store.get('key-' + x.sid) || store.get('remote')) } : {}) }); await tx(['queue'], 'readwrite', t => { t.objectStore('queue').delete(x.key); }); }
         catch (e) { problem = e.status ? e.message : 'Internet terputus'; if ([400, 404, 413].includes(e.status)) skip.add(x.key); else break; } // one bad file does not hold up the rest
       }
     } catch (e) { console.error(e); }
@@ -522,7 +529,9 @@
     const todo = (await all('lives').catch(() => [])).filter(j => (failed.get(j.id) || 0) < 3);
     if (screen === 'done' && ses) {
       const mine = left.filter(x => x.sid === ses.id).length;
-      $('#up').textContent = mine && problem ? 'Fotomu aman di sini dan diupload otomatis begitu tersambung. Scan QR-nya sekarang, buka lagi nanti.' : mine ? `Mengupload fotomu, ${mine} file lagi…` : todo.some(j => j.id === ses.id) ? 'Foto sudah siap. Versi live sedang dibuat…' : 'Foto dan versi live sudah siap di HP kamu.';
+      $('#up').textContent = REMOTE
+        ? (mine && problem ? 'Fotomu aman di HP ini dan diupload otomatis begitu tersambung. Jangan tutup halaman ini dulu.' : mine ? `Mengupload fotomu, ${mine} file lagi… Jangan tutup halaman ini dulu.` : todo.some(j => j.id === ses.id) ? 'Foto sudah siap. Versi live sedang dibuat, jangan tutup halaman ini dulu…' : 'Foto dan versi live sudah siap. Fotomu masuk galeri bersama setelah panitia mengecek pembayaranmu.')
+        : mine && problem ? 'Fotomu aman di sini dan diupload otomatis begitu tersambung. Scan QR-nya sekarang, buka lagi nanti.' : mine ? `Mengupload fotomu, ${mine} file lagi…` : todo.some(j => j.id === ses.id) ? 'Foto sudah siap. Versi live sedang dibuat…' : 'Foto dan versi live sudah siap di HP kamu.';
     }
     const n = left.length; $('#open-set').textContent = n && problem ? `Pengaturan · ${n} belum terupload` : 'Pengaturan';
     if ($('#set').open) queueText(n);
@@ -550,11 +559,95 @@
   let staffKey = '';
   const listSessions = ({ sessions }) => {
     $('#staff').hidden = true; $('#staff-err').textContent = '';
-    $('#sessions').innerHTML = sessions.map(s => `<li class="arow"><span class="arow-i"><div class="arow-n">${esc(s.name)}</div><div class="arow-m">No. ${no3(s.no)} · ${new Date(s.at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta' })} · ${s.phase === 'over' ? s.files.length ? `${s.files.length} file` : 'tidak ada foto' : 'sedang berjalan'}</div></span>${s.files.length ? `<button type="button" class="pill" data-id="${s.id}" data-del="${esc(s.name)}" aria-label="Hapus foto ${esc(s.name)}">Hapus foto</button>` : ''}${s.used ? `<button type="button" class="pill" data-id="${s.id}" aria-label="Beri ${esc(s.name)} sesi lagi">Beri sesi lagi</button>` : ''}</li>`).join('') || '<li class="mg-empty">Belum ada sesi.</li>';
+    $('#sessions').innerHTML = sessions.map(s => `<li class="arow"><span class="arow-i"><div class="arow-n">${esc(s.name)}</div><div class="arow-m">No. ${no3(s.no)} · ${new Date(s.at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta' })} · ${s.phase === 'over' ? s.files.length ? `${s.files.length} file` : 'tidak ada foto' : 'sedang berjalan'}</div></span>${s.files.length ? `<button type="button" class="pill" data-id="${s.id}" data-del="${esc(s.name)}" aria-label="Hapus foto ${esc(s.name)}">Hapus foto</button>` : ''}</li>`).join('') || '<li class="mg-empty">Belum ada sesi.</li>';
   };
   const staffCall = async opt => { try { listSessions(await call('sessions', { ...opt, auth: 'Bearer ' + staffKey })); } catch (e) { $('#staff-err').textContent = e.status ? e.message : 'Gagal terhubung, coba lagi'; } };
   $('#staff').addEventListener('submit', e => { e.preventDefault(); staffKey = $('#skey').value.trim(); $('#skey').value = ''; staffCall({ method: 'GET' }); });
   $('#sessions').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || (b.dataset.del && !confirm(`Hapus semua foto ${b.dataset.del} dari galeri? Tidak bisa dikembalikan.`))) return; b.disabled = true; staffCall({ method: b.dataset.del ? 'DELETE' : 'POST', body: { id: b.dataset.id } }); });
+
+  /* photobooth remote: pay (s-pay), then start the ticket's one session when ready (s-ready) */
+  const rupiah = n => 'Rp' + n.toLocaleString('id-ID');
+  const enter = async s => {
+    ses = s; store.set('key-' + s.id, store.get('remote'));
+    const draft = (await all('drafts').catch(() => [])).find(d => d.id === s.id); // the page was reloaded halfway: go on with the pictures already taken
+    if (s.phase === 'photo') toShoot(FRAMES.find(f => f.id === s.frame) || FRAMES[0], s.left, draft); else toFrame(s.left);
+  };
+  const showReady = t => { $('#ready-no').textContent = `tiket_${t.no}.exe`; $('#ready-t').textContent = `Siap, ${t.name.split(' ')[0]}?`; $('#ready-err').textContent = ''; $('#ready-go').disabled = false; show('ready'); };
+  let homeRun = 0;
+  async function remoteHome() {
+    stopCam(); const run = ++homeRun; let t = null, offline = false;
+    if (store.get('remote')) {
+      try { t = await call('ticket', { method: 'GET' }); } catch (e) { if (e.status === 404) store.set('remote', null); else offline = true; }
+    }
+    if (run !== homeRun) return;
+    const s = t?.session;
+    if (s && s.phase !== 'over') return enter(s); // still running: go on with it
+    if (offline || (t && t.ok >= 0 && !s?.files.length)) { if (offline) toast('Koneksi gagal, cek internetmu'); return showReady(t || JSON.parse(store.get('ticket') || '{"no":"","name":""}')); }
+    $('#had').hidden = !s?.files.length; if (s) $('#had-link').href = '/galeri#' + s.id;
+    $('#buy-name').value ||= store.get('name') || '';
+    show('pay');
+  }
+  $('#ready-go').addEventListener('click', async e => {
+    const btn = e.currentTarget; btn.disabled = true; $('#ready-err').textContent = '';
+    try { await enter(await call('start')); }
+    catch (x) { btn.disabled = false; if (x.status === 409 || x.status === 404) { if (x.status === 404) store.set('remote', null); toast(x.message); remoteHome(); } else $('#ready-err').textContent = x.status ? x.message : 'Koneksi gagal, coba lagi'; }
+  });
+  // proof of payment: any photo or screenshot becomes a JPEG of less than 10 KB, the same as on the RSVP form (app.js)
+  let proof = '';
+  const proofJpeg = async file => {
+    const url = URL.createObjectURL(file);
+    try {
+      const img = new Image(); img.src = url; await img.decode();
+      const w = img.naturalWidth, h = img.naturalHeight;
+      for (let side = Math.min(1400, Math.max(w, h)); ; side *= .88) {
+        const k = side / Math.max(w, h), cv = document.createElement('canvas');
+        cv.width = Math.max(1, Math.round(w * k)); cv.height = Math.max(1, Math.round(h * k));
+        const c = cv.getContext('2d'); c.fillStyle = '#fff'; c.fillRect(0, 0, cv.width, cv.height); c.imageSmoothingQuality = 'high'; c.drawImage(img, 0, 0, cv.width, cv.height);
+        for (const q of [.7, .6, .5, .35]) { const b64 = cv.toDataURL('image/jpeg', q).split(',')[1]; if (b64.length * .75 < 10_000) return b64; }
+      }
+    } finally { URL.revokeObjectURL(url); }
+  };
+  const proofSet = b64 => { proof = b64; const i = $('#buy-img'); i.hidden = !b64; if (b64) i.src = 'data:image/jpeg;base64,' + b64; else i.removeAttribute('src'); $('#buy-pick').textContent = b64 ? 'Ganti bukti bayar' : 'Upload bukti bayar'; };
+  $('#buy-pick').addEventListener('click', () => $('#buy-file').click());
+  $('#buy-file').addEventListener('change', async e => {
+    const file = e.target.files[0]; e.target.value = ''; if (!file) return;
+    $('#buy-err').textContent = '';
+    try { proofSet(await proofJpeg(file)); } catch { proofSet(''); $('#buy-err').textContent = 'Gambar tidak bisa dibuka, pakai screenshot atau foto'; }
+  });
+  const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  $('#buy-save').addEventListener('click', async e => {
+    const btn = e.currentTarget; btn.disabled = true;
+    try {
+      const r = await fetch($('#buy-qr').src); if (!r.ok) throw 0;
+      const file = new File([await r.blob()], 'qris-photobooth-ikobasik.jpg', { type: 'image/jpeg' });
+      if (isIOS && navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file] }).catch(() => {});
+      else { const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); toast('QRIS tersimpan'); }
+    } catch { toast('Gagal menyimpan QRIS, coba lagi'); }
+    btn.disabled = false;
+  });
+  $('#buy').addEventListener('submit', async e => {
+    e.preventDefault();
+    const name = $('#buy-name').value.trim().replace(/\s+/g, ' '), err = $('#buy-err');
+    if (name.length < 2) { err.textContent = 'Isi namamu dulu'; $('#buy-name').focus(); return; }
+    if (!proof) { err.textContent = 'Upload bukti bayarnya dulu ya'; return; }
+    err.textContent = ''; const btn = $('#buy-go'); btn.disabled = true; btn.textContent = 'Mengecek bukti bayar…';
+    try {
+      const r = await fetch('/api/booth/buy', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, proof }), signal: AbortSignal.timeout(40_000) });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) { if (data.badProof) proofSet(''); err.textContent = data.error || 'Gagal, coba lagi'; }
+      else { store.set('remote', data.key); store.set('ticket', JSON.stringify({ no: data.no, name: data.name })); store.set('name', name); proofSet(''); showReady(data); }
+    } catch { err.textContent = 'Koneksi gagal, coba lagi'; }
+    btn.disabled = false; btn.textContent = 'Bayar & mulai';
+  });
+  if (REMOTE) {
+    $('#quit-p').textContent = 'Foto di sesi ini dihapus. Tiketmu masih bisa dipakai lagi.';
+    $('#done-t').textContent = 'Fotomu sudah jadi'; $('#open-mine').hidden = false;
+    document.title = 'Photobooth remote · IKOBASIK 4.0';
+    fetch('/api/config').then(r => r.json()).then(c => {
+      $$('.js-price').forEach(el => { el.textContent = c.boothPrice ? rupiah(c.boothPrice) : 'Tutup'; });
+      if (!c.boothPrice) { $('#buy-go').disabled = true; $('#buy-err').textContent = 'Photobooth remote sedang tutup.'; }
+    }).catch(() => {});
+  }
 
   /* sound: a short beep; browsers allow it after the first tap on the page */
   let ac; addEventListener('pointerdown', () => { try { ac ??= new AudioContext(); ac.resume(); } catch {} });
@@ -570,6 +663,7 @@
   addEventListener('beforeunload', e => { if (screen === 'shoot' || screen === 'frame') e.preventDefault(); });
   ready.then(async () => {
     stayAwake();
+    if (REMOTE) return toScan();
     if (!store.get('token')) try { store.set('token', (await call('login', { auth: 'Bearer -' })).token); } catch { return show('login'); } // only the local dev server lets anyone in
     toScan();
   });

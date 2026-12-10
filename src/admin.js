@@ -2,7 +2,7 @@
 //   GET    /api/config            public: event info, and the id of the QRIS picture
 //   GET    /api/admin/rsvp        every RSVP, with phone numbers
 //   DELETE /api/admin/rsvp        body { id } removes one RSVP and fixes the public count/list
-//   PUT    /api/admin/config      body { venue, htm, start, deadline, dresscode, outfit, needProof } sets venue, ticket price (rupiah), start (WIB, "YYYY-MM-DDTHH:mm"), the RSVP deadline that is shown ("YYYY-MM-DD", '' = none; new RSVPs stay possible), dresscode, outfit chips, and whether a new RSVP must come with proof of payment
+//   PUT    /api/admin/config      body { venue, htm, start, deadline, dresscode, outfit, needProof } sets venue, ticket price (rupiah), start (WIB, "YYYY-MM-DDTHH:mm"), the RSVP deadline that is shown ("YYYY-MM-DD", '' = none; new RSVPs stay possible), dresscode, outfit chips, whether a new RSVP must come with proof of payment, and the price of one session of the photobooth remote (boothPrice, 0 = closed; src/booth.js)
 //   PUT    /api/admin/grant       body { id, on } gives (or takes back) a day pass without proof of payment, see proof.js
 //   PUT    /api/admin/preview     link preview (title, description, image), see preview.js
 //   GET    /api/admin/proof       ?id= one proof of payment (JPEG); DELETE removes one that is not a payment, see proof.js
@@ -19,7 +19,7 @@ export const json = (data, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
 
 export const clean = (s, max) => String(s ?? '').replace(/[\u0000-\u001f]/g, '').replace(/\s+/g, ' ').trim().slice(0, max);
-const DEFAULT_CONFIG = { venue: '', htm: 75000, start: '2026-12-18T16:00', deadline: '2026-12-17', dresscode: 'Y2K!', outfit: ['Baggy jeans', 'Baby tee', 'Kacamata tinted', 'Hijab warna pop', 'Aksen metalik'], needProof: false };
+const DEFAULT_CONFIG = { venue: '', htm: 75000, start: '2026-12-18T16:00', deadline: '2026-12-17', dresscode: 'Y2K!', outfit: ['Baggy jeans', 'Baby tee', 'Kacamata tinted', 'Hijab warna pop', 'Aksen metalik'], needProof: false, boothPrice: 10000 };
 const MAX_HTM = 10_000_000;
 
 // the part of a record key that identifies a guest: 'rsvp:' + nameKey(name)
@@ -157,7 +157,12 @@ export async function adminRoute(request, env, ctx, path) {
     const rawOutfit = body.outfit === undefined ? cur.outfit : Array.isArray(body.outfit) ? body.outfit : String(body.outfit).split(',');
     const outfit = rawOutfit.map(x => clean(x, 24)).filter(Boolean).slice(0, 8);
     const needProof = body.needProof === undefined ? cur.needProof : body.needProof === true;
-    const cfg = { venue, htm, start, deadline, dresscode, outfit, needProof };
+    let { boothPrice } = cur;
+    if (body.boothPrice !== undefined) {
+      boothPrice = Math.round(Number(body.boothPrice));
+      if (!Number.isFinite(boothPrice) || boothPrice < 0 || boothPrice > MAX_HTM) return json({ error: 'Harga photobooth remote harus angka 0 sampai 10.000.000' }, 400);
+    }
+    const cfg = { venue, htm, start, deadline, dresscode, outfit, needProof, boothPrice };
     await env.RSVP.put('config', JSON.stringify(cfg));
     return json({ ...cfg, previewDesc: defaultTexts(cfg).og });
   }

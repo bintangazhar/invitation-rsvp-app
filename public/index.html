@@ -224,6 +224,7 @@
               <div class="field"><label class="pix muted" for="mg-dress">Dresscode</label><input id="mg-dress" maxlength="40" placeholder="Kosongkan = Segera diumumkan"></div>
               <div class="field"><label class="pix muted" for="mg-outfit">Chip outfit (pisahkan dengan koma)</label><input id="mg-outfit" placeholder="Baggy jeans, Baby tee, … (boleh kosong)"></div>
               <div class="field"><label class="pix muted" for="mg-htm">HTM (rupiah, 0 = gratis)</label><input id="mg-htm" type="number" inputmode="numeric" min="0" max="10000000" step="1000" placeholder="75000"></div>
+              <div class="field"><label class="pix muted" for="mg-booth">Photobooth remote, harga per sesi (rupiah, 0 = tutup)</label><input id="mg-booth" type="number" inputmode="numeric" min="0" max="10000000" step="1000" placeholder="10000"></div>
               <label class="check"><input id="mg-need" type="checkbox"><span><b>Wajib upload bukti bayar</b><small>RSVP baru tidak bisa dikirim tanpa bukti. Kalau tidak dicentang, RSVP tetap masuk tapi day pass terkunci sampai bukti di-upload. Tidak berlaku kalau HTM 0.</small></span></label>
             </div>
           </div>
@@ -270,6 +271,11 @@
           <div style="display:flex;justify-content:space-between;align-items:center"><h2>Daftar RSVP</h2><span class="tag" id="mg-count">0</span></div>
           <button type="button" class="pill" id="pb-all" style="margin-top:12px" hidden></button>
           <ol id="mg-list" class="mg-list" tabindex="-1"></ol>
+        </div>
+        <div class="guests" style="margin-top:28px">
+          <div style="display:flex;justify-content:space-between;align-items:center"><h2>Photobooth remote</h2><span class="tag" id="rm-count">0</span></div>
+          <p class="ci-note muted" style="margin-top:8px">Untuk yang gak hadir, foto dari HP sendiri: <a href="/remote" id="rm-link">/remote</a>. Bayarnya ke QRIS photobooth, bukan QRIS HTM. Fotonya bisa langsung disimpan pembeli, tapi baru masuk galeri setelah kamu cocokkan buktinya dengan mutasi QRIS lalu setujui.</p>
+          <ol id="rm-list" class="mg-list" tabindex="-1"></ol>
         </div>
       </div>
     </div>
@@ -421,6 +427,8 @@
   <p class="muted" id="pb-note"></p>
   <img class="pay-proof" id="pb-img" alt="Bukti bayar" hidden>
   <button class="btn" type="button" id="pb-no" style="margin-bottom:12px" hidden>Tandai belum bayar</button>
+  <button class="btn" type="button" id="pb-ok" style="margin-bottom:12px" hidden>Setujui, masukkan ke galeri</button>
+  <button class="btn alt" type="button" id="pb-bad" style="margin-bottom:12px" hidden>Tolak, hapus fotonya</button>
   <form method="dialog"><button class="btn alt">Tutup</button></form>
 </dialog>
 <div class="toast" id="toast" role="status"></div>

@@ -1,4 +1,4 @@
-// Photobooth (public/photobooth.html, one laptop or tablet at the venue) and its gallery (public/galeri.html). One day pass = one session:
+// Photobooth (public/photobooth.html, one laptop or tablet at the venue) and its gallery (public/galeri.html). A day pass can have as many sessions as the guest likes, one after the other:
 // 2 minutes to pick a frame, then 5 minutes to take the pictures. The clock lives here, so reloading the page does not give more time.
 //   POST   /api/booth/login      admin key → { token }. The booth keeps only this token: it can run sessions, nothing else
 //   POST   /api/booth/scan       { code } (QR text from the day pass) starts a session, or continues the one that is still running
@@ -10,10 +10,19 @@
 //   POST   /api/galeri           { no, name } (from a day pass): every session with pictures, newest first
 //   GET    /api/foto/<session>         one session, for who has the link (the QR on the result screen)
 //   GET    /api/foto/<session>/<file>  a picture or the live video. Session ids are random, so only who got one from above can open these
+// Photobooth remote (public/photobooth.html?remote, short link /remote): anyone, RSVP or not, buys one session on their own phone for the price in
+// config.boothPrice (0 = closed), paid by QRIS to public/assets/qris-remote.jpg. The proof is checked like an RSVP's (verify.js) and the session
+// can start at once; its pictures only show in the shared gallery once the committee has approved the payment.
+//   POST   /api/booth/buy        { name, proof } → { key, no, name }. The key (sent as "Authorization: Remote <key>") runs that one session:
+//          start, frame, back, done and upload, nothing else. Its number is "R01", "R02", … and is printed on the frame instead of a pass number
+//   GET    /api/booth/ticket     (Remote key) the ticket, and the state of its session
+//   POST   /api/booth/start      (Remote key) starts the session, or continues it; a session that ended without pictures can start again
+//   GET    /api/booth/remote     admin key: every ticket. PUT { key, ok: true|false } approves one, or rejects it and deletes its pictures
 import { DurableObject } from 'cloudflare:workers';
-import { clean, DEV, getRole, json } from './admin.js';
+import { clean, DEV, getRole, json, readConfig } from './admin.js';
 import { findPass, parsePass } from './checkin.js';
-import { checkLocked } from './proof.js';
+import { checkLocked, dropProof, MAX_BODY, readProof, saveProof, TOO_BIG } from './proof.js';
+import { checkProof } from './verify.js';
 
 const FRAME_MS = 2 * 60_000, PHOTO_MS = 5 * 60_000, BACK_MS = 60_000;
 const GRACE_MS = 5_000; // the choice is sent when the booth's own clock reaches 0, so it arrives a little late
@@ -35,6 +44,11 @@ export class PhotoBooth extends DurableObject {
     this.sql.exec('CREATE TABLE IF NOT EXISTS tokens (token TEXT PRIMARY KEY, at INTEGER NOT NULL)');
     // `pass` is emptied when staff give the guest another session; the old row stays, so the QR of the old pictures keeps working
     this.sql.exec('CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, pass TEXT UNIQUE, no INTEGER NOT NULL, name TEXT NOT NULL, start INTEGER NOT NULL, frame TEXT, frame_at INTEGER, done INTEGER NOT NULL DEFAULT 0, files INTEGER NOT NULL DEFAULT 0)');
+    // photobooth remote: one row per payment. `no` is text ("R01"), `hash` is the SHA-256 of the proof, so one receipt buys one session only.
+    // ok: 0 waiting for the committee, 1 approved (pictures in the shared gallery), -1 rejected (pictures deleted)
+    this.sql.exec('CREATE TABLE IF NOT EXISTS remote (key TEXT PRIMARY KEY, no TEXT NOT NULL, name TEXT NOT NULL, proof TEXT NOT NULL, hash TEXT NOT NULL UNIQUE, review INTEGER NOT NULL DEFAULT 0, ok INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL)');
+    // sessions.ticket: the remote ticket a session belongs to, NULL for the booth at the venue
+    if (!this.sql.exec('PRAGMA table_info(sessions)').toArray().some(c => c.name === 'ticket')) this.sql.exec('ALTER TABLE sessions ADD COLUMN ticket TEXT');
   }
   addToken() {
     const token = crypto.randomUUID();
@@ -76,7 +90,47 @@ export class PhotoBooth extends DurableObject {
   emptied(id) { this.sql.exec('UPDATE sessions SET done = 1, files = -1 WHERE id = ?', id); } // -1: deleted, and a late upload does not bring it back
   reset(id) { this.sql.exec('UPDATE sessions SET pass = NULL, done = 1 WHERE id = ?', id); }
   list() { return this.sql.exec('SELECT * FROM sessions ORDER BY start DESC').toArray().map(s => ({ ...this.state(s), used: s.pass !== null, ...forGuest(s) })); }
-  gallery() { return this.sql.exec('SELECT * FROM sessions WHERE files > 0 AND files & 1 ORDER BY start DESC').toArray().map(forGuest); }
+  // a remote session is only in the shared gallery once its payment is approved
+  gallery() { return this.sql.exec('SELECT * FROM sessions WHERE files > 0 AND files & 1 AND (ticket IS NULL OR ticket IN (SELECT key FROM remote WHERE ok = 1)) ORDER BY start DESC').toArray().map(forGuest); }
+
+  /* photobooth remote */
+  hasHash(hash) { return this.sql.exec('SELECT 1 FROM remote WHERE hash = ?', hash).toArray().length > 0; }
+  buy(name, proof, hash, review) {
+    if (this.hasHash(hash)) return null;
+    const key = crypto.randomUUID(), n = this.sql.exec('SELECT COUNT(*) AS n FROM remote').one().n + 1, no = 'R' + String(n).padStart(2, '0');
+    this.sql.exec('INSERT INTO remote (key, no, name, proof, hash, review, at) VALUES (?, ?, ?, ?, ?, ?, ?)', key, no, name, proof, hash, review ? 1 : 0, Date.now());
+    return { key, no, name };
+  }
+  ticket(key) { return this.sql.exec('SELECT * FROM remote WHERE key = ?', key).toArray()[0] ?? null; }
+  // the session of a ticket: the one running, else the last one with pictures
+  lastOf(key) { return this.sql.exec('SELECT * FROM sessions WHERE ticket = ? AND (pass IS NOT NULL OR files != 0) ORDER BY start DESC LIMIT 1', key).toArray()[0] ?? null; }
+  ticketState(key) {
+    const t = this.ticket(key), s = t && this.lastOf(key);
+    return t && { no: t.no, name: t.name, ok: t.ok, session: s && { ...this.state(s), ...forGuest(s) } };
+  }
+  // → the session state, { used: true } when the ticket's one session has been had, or null for an unknown or rejected ticket
+  startRemote(key) {
+    const t = this.ticket(key);
+    if (!t || t.ok < 0) return null;
+    const pass = 'remote:' + key, s = this.sql.exec('SELECT * FROM sessions WHERE pass = ?', pass).toArray()[0];
+    if (s && this.state(s).phase !== 'over') return this.state(s);
+    if (s?.files) return { used: true };
+    if (s) this.reset(s.id); // ended without a single picture: the ticket is still good
+    if (this.sql.exec('SELECT 1 FROM sessions WHERE ticket = ? AND files != 0', key).toArray().length) return { used: true };
+    this.sql.exec('INSERT INTO sessions (id, pass, no, name, start, ticket) VALUES (?, ?, ?, ?, ?, ?)', crypto.randomUUID(), pass, t.no, t.name, Date.now(), key);
+    return this.state(this.sql.exec('SELECT * FROM sessions WHERE pass = ?', pass).one());
+  }
+  tickets() {
+    return this.sql.exec('SELECT * FROM remote ORDER BY at DESC').toArray().map(({ hash, ...t }) => { const s = this.lastOf(t.key); return { ...t, review: !!t.review, session: s && { ...this.state(s), ...forGuest(s) } }; });
+  }
+  // → the ids of the ticket's sessions, whose pictures go when it is rejected
+  judge(key, ok) {
+    if (!this.ticket(key)) return null;
+    this.sql.exec('UPDATE remote SET ok = ? WHERE key = ?', ok ? 1 : -1, key);
+    const ids = this.sql.exec('SELECT id FROM sessions WHERE ticket = ?', key).toArray().map(s => s.id);
+    if (!ok) ids.forEach(id => this.emptied(id));
+    return ids;
+  }
 }
 
 const forGuest = s => ({ id: s.id, no: s.no, name: s.name, frame: s.frame, at: s.start, files: s.files > 0 ? FILES.filter(f => s.files & (1 << BITS[f])) : [] });
@@ -94,9 +148,10 @@ async function scan(request, env, ctx) {
   if (await checkLocked(env.RSVP, guest)) return json({ error: `${guest.name} belum upload bukti bayar` }, 402);
   // with the moment of the RSVP: someone who cancels and registers again has a new pass
   const start = () => booth(ctx).start(`${guest.id}#${guest.at}`, guest.no, guest.name);
+  // a session that is still running continues (scanning again does not restart the clock); once it is over, the pass gets a new one
   let s = await start();
-  if (DEV && s.phase === 'over') { await booth(ctx).reset(s.id); s = await start(); }
-  return s.phase === 'over' ? json({ error: `${guest.name} sudah pakai photobooth` }, 409) : json(s);
+  if (s.phase === 'over') { await booth(ctx).reset(s.id); s = await start(); }
+  return json(s);
 }
 
 async function upload(request, env, ctx, url) {
@@ -114,9 +169,70 @@ async function upload(request, env, ctx, url) {
   return json({ ok: true });
 }
 
+const hex = async s => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))].map(b => b.toString(16).padStart(2, '0')).join('');
+
+// POST /api/booth/buy: a paid session of the photobooth remote
+async function buy(request, env, ctx) {
+  const { boothPrice } = await readConfig(env.RSVP);
+  if (!boothPrice) return json({ error: 'Photobooth remote sedang tutup' }, 403);
+  if (Number(request.headers.get('content-length')) > MAX_BODY) return json({ error: TOO_BIG }, 413);
+  const body = await readBody(request), name = clean(body.name, 60);
+  if (name.length < 2) return json({ error: 'Isi namamu dulu' }, 400);
+  if (!body.proof) return json({ error: 'Upload bukti bayar dulu ya' }, 400);
+  const proof = readProof(body.proof);
+  if (proof.error) return json({ error: proof.error, badProof: true }, 400);
+  const { success } = await env.CHECK_LIMIT.limit({ key: request.headers.get('cf-connecting-ip') || 'local' });
+  if (!success) return json({ error: 'Terlalu banyak percobaan, tunggu sebentar' }, 429);
+  const hash = await hex(proof.b64);
+  const taken = 'Bukti bayar ini sudah dipakai untuk sesi lain. Satu pembayaran untuk satu sesi ye, budak!';
+  if (await booth(ctx).hasHash(hash)) return json({ error: taken, badProof: true }, 409);
+  const check = await checkProof(env, proof.b64, boothPrice, 'booth');
+  if (check.error) return json({ error: check.error, badProof: true }, 400);
+  const id = await saveProof(env.RSVP, proof.bytes);
+  const t = await booth(ctx).buy(name, id, hash, check.review);
+  if (!t) { await dropProof(env.RSVP, { proof: id }); return json({ error: taken, badProof: true }, 409); } // the same picture sent twice at once
+  return json(t);
+}
+
+// the session a remote key may touch
+const ownSession = async (ctx, key, id) => { const s = UUID.test(id) && await booth(ctx).get(id); return s && s.ticket === key ? s : null; };
+
+async function remoteRoute(request, env, ctx, url, route, key) {
+  if (route === 'GET ticket') { const t = await booth(ctx).ticketState(key); return t ? json(t) : json({ error: 'Tiket tidak ditemukan' }, 404); }
+  if (route === 'POST start') {
+    const s = await booth(ctx).startRemote(key);
+    return !s ? json({ error: 'Tiket ini tidak berlaku' }, 404) : s.used ? json({ error: 'Sesi tiket ini sudah dipakai', used: true }, 409) : json(s);
+  }
+  const id = route === 'PUT upload' ? url.searchParams.get('id') || '' : String((await readBody(request.clone())).id);
+  if (!(await ownSession(ctx, key, id))) return json({ error: 'Sesi tidak ditemukan' }, 404);
+  return null; // the rest is the same as at the venue
+}
+
 export async function boothRoute(request, env, ctx, url) {
   if (!env.RSVP) return json({ error: 'KV belum di-bind' }, 500);
   const route = `${request.method} ${url.pathname.slice('/api/booth/'.length)}`;
+
+  if (route === 'POST buy') return buy(request, env, ctx);
+
+  if (route.endsWith(' remote')) {
+    if (!env.ADMIN_KEY && !DEV) return json({ error: 'ADMIN_KEY belum dipasang' }, 503);
+    if (await getRole(request, env) !== 'admin') return json({ error: 'Kunci salah' }, 401);
+    if (request.method === 'PUT') {
+      const b = await readBody(request);
+      if (!UUID.test(String(b.key)) || typeof b.ok !== 'boolean') return json({ error: 'Data tidak valid' }, 400);
+      const ids = await booth(ctx).judge(b.key, b.ok);
+      if (!ids) return json({ error: 'Tiket tidak ditemukan' }, 404);
+      if (!b.ok && ids.length) await env.PHOTOS.delete(ids.flatMap(id => FILES.map(f => `${id}/${f}`)));
+    } else if (request.method !== 'GET') return json({ error: 'Metode tidak didukung' }, 405);
+    return json({ tickets: await booth(ctx).tickets() });
+  }
+
+  const remote = /^Remote ([0-9a-f-]{36})$/.exec(request.headers.get('authorization') || '')?.[1];
+  if (remote) {
+    if (!['GET ticket', 'POST start', 'POST frame', 'POST back', 'POST done', 'PUT upload'].includes(route)) return json({ error: 'Tidak ditemukan' }, 404);
+    const res = await remoteRoute(request, env, ctx, url, route, remote);
+    if (res) return res;
+  }
 
   if (route === 'POST login' || route.endsWith(' sessions')) {
     if (!env.ADMIN_KEY && !DEV) return json({ error: 'ADMIN_KEY belum dipasang' }, 503);
@@ -133,7 +249,7 @@ export async function boothRoute(request, env, ctx, url) {
   }
 
   const token = /^Booth (.+)$/.exec(request.headers.get('authorization') || '')?.[1];
-  if (!token || !(await booth(ctx).hasToken(token))) return json({ error: 'Booth belum dibuka panitia' }, 401);
+  if (!remote && (!token || !(await booth(ctx).hasToken(token)))) return json({ error: 'Booth belum dibuka panitia' }, 401);
   if (route === 'POST scan') return scan(request, env, ctx);
   if (route === 'PUT upload') return upload(request, env, ctx, url);
   if (route === 'POST frame') {
@@ -154,9 +270,13 @@ export async function boothRoute(request, env, ctx, url) {
   return json({ error: 'Tidak ditemukan' }, 404);
 }
 
-// the whole gallery is for who has a day pass, the same check as the rundown
+// the whole gallery is for who has a day pass, the same check as the rundown, or a ticket of the photobooth remote that was not rejected
 export async function gallery(request, env, ctx) {
   const body = await readBody(request), no = Number(body.no), name = clean(body.name, 80);
+  if (body.key !== undefined) {
+    const t = UUID.test(String(body.key)) && await booth(ctx).ticket(body.key);
+    return t && t.ok >= 0 ? json({ sessions: await booth(ctx).gallery() }) : json({ error: 'Tiket photobooth remote tidak berlaku' }, 403);
+  }
   if (!Number.isInteger(no) || name.length < 2) return json({ error: 'Isi nama dan nomor pass' }, 400);
   if (!(await guestOf(env, { no, name }))) return json({ error: 'Nama dan nomor pass tidak cocok dengan daftar RSVP' }, 403);
   return json({ sessions: await booth(ctx).gallery() });

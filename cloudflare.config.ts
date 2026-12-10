@@ -13,8 +13,8 @@ export default defineConfig({
     compatibilityDate: "2026-12-07",
     entrypoint,
     observability: { enabled: true },
-    // static files in public/ are served directly; only /api/* and the page itself (link preview tags) run the Worker
-    assets: { runWorkerFirst: ["/api/*", "/"], notFoundHandling: "404-page" },
+    // static files in public/ are served directly; only /api/*, the page itself (link preview tags) and the short link /remote run the Worker
+    assets: { runWorkerFirst: ["/api/*", "/", "/remote"], notFoundHandling: "404-page" },
     env: {
       ASSETS: bindings.assets(),
       // RSVP storage. Without an id, cf creates the namespace on first deploy.

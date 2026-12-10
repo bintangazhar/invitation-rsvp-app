@@ -749,11 +749,25 @@
     $('#ci-back').dataset.go = door ? 'invite' : 'admin'; $('#ci-back').setAttribute('aria-label', door ? 'Kembali ke undangan' : 'Kembali ke admin');
     $('#ci-ql').textContent = door ? 'Cari nama atau no. pass' : 'Cari nama, no. pass, atau no. HP';
     $('#pv-d').placeholder = previewDesc; pvFill(preview); qsFill(qris); if (!rdDirty) rdFill(rundown);
-    $('#mg-venue').value = config.venue; $('#mg-htm').value = config.htm; $('#mg-need').checked = !!config.needProof;
+    $('#mg-venue').value = config.venue; $('#mg-htm').value = config.htm; $('#mg-need').checked = !!config.needProof; $('#mg-booth').value = config.boothPrice ?? 0;
     $('#mg-date').value = config.start.slice(0, 10); $('#mg-time').value = time12(config.start.slice(11, 16));
     $('#mg-dl').value = config.deadline; $('#mg-dress').value = config.dresscode; $('#mg-outfit').value = (config.outfit || []).join(', ');
     adHtm = config.htm; adList();
+    if (!door) rmLoad();
   };
+  /* photobooth remote (src/booth.js): paid sessions from people's own phones. Approving puts the pictures in the shared gallery. */
+  let tickets = [];
+  const rmLoad = async () => { try { tickets = (await api('/api/booth/remote')).tickets; rmList(); } catch (x) { if (x.status !== 401) $('#rm-list').innerHTML = `<li class="mg-empty">${esc(x.message || 'Gagal memuat')}</li>`; } };
+  const RM_STATE = { 0: 'Menunggu dicek', 1: 'Disetujui', '-1': 'Ditolak' };
+  const rmList = () => {
+    const waiting = tickets.filter(t => t.ok === 0).length;
+    $('#rm-count').textContent = waiting ? `${waiting} menunggu` : `${tickets.length} sesi`;
+    $('#rm-list').innerHTML = tickets.length ? tickets.map(t => {
+      const s = t.session, what = !s ? 'sesi belum dipakai' : s.phase !== 'over' ? 'sedang foto' : s.files.length ? `${s.files.length} file` : 'belum ada foto';
+      return `<li class="arow"><span class="gr-av">${esc(t.no)}</span><span class="arow-i"><div class="arow-n">${esc(t.name)}</div><div class="arow-m">No. ${esc(t.no)} · ${new Date(t.at).toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta' })} · ${what}${t.review && t.ok === 0 ? ' · bukti perlu dicek' : ''}</div>${t.ok !== 1 ? `<span class="arow-s">${RM_STATE[t.ok]}</span>` : ''}<button type="button" class="arow-p" data-key="${esc(t.key)}" aria-label="Lihat bukti bayar ${esc(t.name)}">${t.ok === 0 ? 'Cek bukti bayar' : 'Lihat bukti bayar'}</button>${s?.files.length ? `<a class="arow-p" href="/galeri#${esc(s.id)}" target="_blank" rel="noopener">Lihat foto</a>` : ''}</span></li>`;
+    }).join('') : '<li class="mg-empty">Belum ada yang beli sesi.</li>';
+  };
+  $('#rm-link').textContent = location.host + '/remote';
   let adHtm = 0;
   const adList = () => {
     $('#mg-count').textContent = `${guests.length} RSVP`;
@@ -785,7 +799,7 @@
       const htm = $('#mg-htm').value.trim(), date = $('#mg-date').value, time = parseTime($('#mg-time').value);
       if (!date || !time) { toast(date && $('#mg-time').value.trim() ? 'Jam belum benar, contoh: 16.00' : 'Isi tanggal dan jam dulu'); btn.disabled = false; return; }
       const cfg = await api('/api/admin/config', 'PUT', { venue: $('#mg-venue').value, htm: htm === '' ? 0 : Number(htm),
-        start: `${date}T${time}`, deadline: $('#mg-dl').value, dresscode: $('#mg-dress').value, outfit: $('#mg-outfit').value, needProof: $('#mg-need').checked });
+        start: `${date}T${time}`, deadline: $('#mg-dl').value, dresscode: $('#mg-dress').value, outfit: $('#mg-outfit').value, needProof: $('#mg-need').checked, boothPrice: Number($('#mg-booth').value.trim() || 0) });
       applyConfig(cfg); $('#pv-d').placeholder = cfg.previewDesc; pvShow(); toast('Tersimpan');
     } catch (x) { if (x.status === 401) { adState(false); setKey(''); } toast(x.message); }
     btn.disabled = false;
@@ -917,7 +931,7 @@
     btn.disabled = false;
   });
   /* proof of payment: fetched with the admin key, so it cannot be a plain <img src> */
-  const pb = $('#pb'), pbImg = $('#pb-img'); let pbUrl = '', pbGuest = null;
+  const pb = $('#pb'), pbImg = $('#pb-img'); let pbUrl = '', pbGuest = null, pbTicket = null;
   const proofName = (no, name) => `${passNo({ no })}_` + (name.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '_').replace(/^_+|_+$/g, '') || 'tamu') + '_bukti-bayar_ikobasik.jpg';
   const proofFile = async ({ proof: id, no, name }) => {
     const r = await fetch('/api/admin/proof?id=' + encodeURIComponent(id), { headers: { authorization: 'Bearer ' + getKey() } });
@@ -958,7 +972,7 @@
     btn.disabled = false; pbAllLabel(n);
   });
   function pbAllLabel(n) { const b = $('#pb-all'); b.hidden = !n; if (!b.disabled) b.textContent = `Download semua bukti (${n})`; }
-  const pbClear = () => { pbGuest = null; $('#pb-no').hidden = true; pbImg.hidden = true; pbImg.removeAttribute('src'); if (pbUrl) URL.revokeObjectURL(pbUrl); pbUrl = ''; };
+  const pbClear = () => { pbGuest = pbTicket = null; $('#pb-no').hidden = $('#pb-ok').hidden = $('#pb-bad').hidden = true; pbImg.hidden = true; pbImg.removeAttribute('src'); if (pbUrl) URL.revokeObjectURL(pbUrl); pbUrl = ''; };
   pb.addEventListener('close', pbClear);
   pb.addEventListener('click', e => { if (e.target === pb) pb.close(); }); // tap outside
   $('#pb-no').addEventListener('click', async e => { // the picture is not a payment
@@ -979,6 +993,24 @@
       pbGuest = { ...b.dataset }; $('#pb-no').hidden = false; pbUrl = URL.createObjectURL(file); pbImg.src = pbUrl; pbImg.hidden = false; $('#pb-note').textContent = 'Bukti bayar';
     } catch (x) { $('#pb-note').textContent = x.message || 'Gagal memuat bukti bayar'; }
   });
+  $('#rm-list').addEventListener('click', async e => {
+    const b = e.target.closest('button.arow-p'), t = b && tickets.find(x => x.key === b.dataset.key); if (!t) return;
+    pbClear(); $('#pb-name').textContent = `${t.name} · ${t.no}`; $('#pb-note').textContent = 'Memuat bukti bayar…'; pb.showModal();
+    try {
+      const file = await proofFile(t); if (!pb.open || $('#pb-name').textContent !== `${t.name} · ${t.no}`) return;
+      pbTicket = t; $('#pb-ok').hidden = t.ok === 1; $('#pb-bad').hidden = t.ok === -1; pbUrl = URL.createObjectURL(file); pbImg.src = pbUrl; pbImg.hidden = false;
+      $('#pb-note').textContent = `Photobooth remote · ${RM_STATE[t.ok]}. Cocokkan nominal dan jamnya dengan mutasi QRIS photobooth.`;
+    } catch (x) { $('#pb-note').textContent = x.message || 'Gagal memuat bukti bayar'; }
+  });
+  const rmJudge = async (ok, btn) => {
+    const t = pbTicket; if (!t || (!ok && !confirm(`Tolak ${t.name}? Fotonya dihapus permanen dan tiketnya tidak bisa dipakai lagi.`))) return;
+    btn.disabled = true;
+    try { tickets = (await api('/api/booth/remote', 'PUT', { key: t.key, ok })).tickets; rmList(); pb.close(); toast(ok ? 'Disetujui, fotonya masuk galeri' : 'Ditolak, fotonya dihapus'); $('#rm-list').focus({ preventScroll: true }); }
+    catch (x) { $('#pb-note').textContent = x.message; if (x.status === 401) { pb.close(); adState(false); setKey(''); } }
+    btn.disabled = false;
+  };
+  $('#pb-ok').addEventListener('click', e => rmJudge(true, e.currentTarget));
+  $('#pb-bad').addEventListener('click', e => rmJudge(false, e.currentTarget));
   $('#mg-list').addEventListener('click', async e => { // give or take back a day pass without proof of payment
     const b = e.target.closest('.arow-g'); if (!b) return;
     const on = b.getAttribute('aria-pressed') !== 'true';

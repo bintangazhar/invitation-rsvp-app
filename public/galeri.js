@@ -10,15 +10,16 @@
   let list = [], cur = null, tab = 'live', pollT;
 
   /* the list */
-  const pass = () => read('ikb-galeri') || read('ikb-rsvp'); // a guest who made the RSVP on this phone is let in without typing anything
+  const remoteKey = () => { try { return localStorage.getItem('ikb-booth-remote'); } catch { return null; } }; // a ticket of the photobooth remote (photobooth.js)
+  const pass = () => read('ikb-galeri') || read('ikb-rsvp') || (remoteKey() && { key: remoteKey() }); // a guest who made the RSVP on this phone is let in without typing anything
   async function load() {
     const p = pass();
     if (!p) { $('#login').hidden = false; return; }
     if (!list.length) $('#msg').textContent = 'Memuat foto…';
     let r, data = {};
-    try { r = await fetch('/api/galeri', { method: 'POST', body: JSON.stringify({ no: Number(p.no), name: p.name }) }); data = await r.json(); } catch {}
+    try { r = await fetch('/api/galeri', { method: 'POST', body: JSON.stringify(p.key ? { key: p.key } : { no: Number(p.no), name: p.name }) }); data = await r.json(); } catch {}
     if (!r || r.status >= 500) { $('#msg').textContent = 'Galeri gagal dimuat. Cek internetmu, lalu muat ulang halaman ini.'; return; }
-    if (!r.ok) { try { localStorage.removeItem('ikb-galeri'); } catch {} $('#msg').textContent = ''; $('#login').hidden = false; if (typed) $('#err').textContent = data.error; return; }
+    if (!r.ok) { try { localStorage.removeItem(p.key ? 'ikb-booth-remote' : 'ikb-galeri'); } catch {} $('#msg').textContent = ''; $('#login').hidden = false; if (typed) $('#err').textContent = data.error; return; }
     $('#login').hidden = true; list = data.sessions;
     $('#count').textContent = list.length ? `${list.length} sesi` : '';
     $('#msg').textContent = list.length ? '' : 'Belum ada foto. Galeri ini terisi begitu photobooth mulai dipakai.';

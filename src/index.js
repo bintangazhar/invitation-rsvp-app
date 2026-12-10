@@ -26,6 +26,7 @@ export default {
     if (url.pathname.startsWith('/api/foto/') && request.method === 'GET') return photos(request, env, ctx, url.pathname);
     if (url.pathname.startsWith('/api/og/')) return getOgImage(env, url.pathname);
     if (url.pathname === '/') return servePage(request, env);
+    if (url.pathname === '/remote') return Response.redirect(url.origin + '/photobooth?remote', 302); // photobooth remote, src/booth.js
     // everything else is a static file from public/
     return env.ASSETS.fetch(request);
   },

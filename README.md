@@ -108,13 +108,13 @@ Di `npm run dev` admin, check-in, dan photobooth tidak butuh kunci (di form kunc
 Buka `https://<domain>/#photobooth` di laptop atau tablet booth, lalu masukkan kunci admin. Cukup sekali per perangkat (berlaku 14 hari); kuncinya sendiri tidak disimpan di sana.
 
 1. Buka **Pengaturan**, pilih **Kamera foto** (DSLR lewat capture card muncul sebagai kamera biasa) dan **Kamera scan QR**.
-2. Tamu menunjukkan QR day pass. Pass yang terkunci karena belum bayar ditolak. Satu pass satu sesi.
+2. Tamu menunjukkan QR day pass. Pass yang terkunci karena belum bayar ditolak. Satu pass boleh dipakai berkali-kali, satu sesi selesai dulu baru sesi berikutnya; scan ulang saat sesi masih berjalan melanjutkan sesi itu.
 3. Tamu punya 2 menit untuk pilih frame dan 5 menit untuk foto (`FRAME_MS` dan `PHOTO_MS` di `src/booth.js`). Sebelum foto pertama, **Ganti frame** membuka lagi pilihan frame dengan sisa waktunya (minimal 60 detik). Setelah tiap foto tamu memilih **Lanjut** atau **Ulang**, dan foto mana pun masih bisa diulang sebelum **Selesai**. Kalau waktu habis, slot kosong diisi foto yang sudah ada; kalau belum ada foto sama sekali, sesinya tidak terpakai. Setelah foto diambil, posisinya bisa digeser, di-zoom (tombol, scroll, atau pinch), dan di-reset; tombol itu baru muncul setelah ada foto. **Batalkan** menghapus foto sesi itu dan pass bisa dipakai lagi. Foto mentah disimpan 3:2 seperti DSLR.
 4. QR di layar hasil membuka foto tamu itu di galeri.
 
 Timer dihitung server. Kalau halaman ter-reload, scan pass yang sama untuk melanjutkan. Foto disimpan dulu di browser booth dan baru dihapus setelah terupload, jadi aman kalau internet putus. Jangan pakai mode incognito dan jangan hapus data browser sebelum Pengaturan menulis semua foto sudah terupload. Mulai sesi (scan) tetap butuh internet.
 
-**Pengaturan → Sesi tamu** (minta kunci admin): **Beri sesi lagi**, dan **Hapus foto** (permanen).
+**Pengaturan → Sesi tamu** (minta kunci admin): **Hapus foto** (permanen, juga dari R2).
 
 JPG hasilnya sudah membawa ukuran cetak: strip 2×6 inci atau 4R (4×6 inci). Cetak di ukuran asli (100%).
 
