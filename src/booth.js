@@ -177,7 +177,7 @@ async function buy(request, env, ctx) {
   if (!boothPrice) return json({ error: 'Photobooth remote sedang tutup' }, 403);
   if (Number(request.headers.get('content-length')) > MAX_BODY) return json({ error: TOO_BIG }, 413);
   const body = await readBody(request), name = clean(body.name, 60);
-  if (name.length < 2) return json({ error: 'Isi namamu dulu' }, 400);
+  if (name.length < 2) return json({ error: 'Isi nama kamu dulu' }, 400);
   if (!body.proof) return json({ error: 'Upload bukti bayar dulu ya' }, 400);
   const proof = readProof(body.proof);
   if (proof.error) return json({ error: proof.error, badProof: true }, 400);

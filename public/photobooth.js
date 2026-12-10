@@ -628,7 +628,7 @@
   $('#buy').addEventListener('submit', async e => {
     e.preventDefault();
     const name = $('#buy-name').value.trim().replace(/\s+/g, ' '), err = $('#buy-err');
-    if (name.length < 2) { err.textContent = 'Isi namamu dulu'; $('#buy-name').focus(); return; }
+    if (name.length < 2) { err.textContent = 'Isi nama kamu dulu'; $('#buy-name').focus(); return; }
     if (!proof) { err.textContent = 'Upload bukti bayarnya dulu ya'; return; }
     err.textContent = ''; const btn = $('#buy-go'); btn.disabled = true; btn.textContent = 'Mengecek bukti bayar…';
     try {
