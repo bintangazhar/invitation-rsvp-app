@@ -175,9 +175,11 @@ export async function photos(request, env, ctx, path) {
   const range = m && { offset: Number(m[1]), ...(m[2] ? { length: Number(m[2]) - Number(m[1]) + 1 } : {}) };
   if (range?.length <= 0) return new Response(null, { status: 416 });
   let obj;
-  try { obj = await env.PHOTOS.get(`${id}/${file}`, range ? { range } : {}); } catch (e) { if (!range) throw e; return new Response(null, { status: 416 }); }
+  try { obj = await env.PHOTOS.get(`${id}/${file}`, { ...(range ? { range } : {}), onlyIf: request.headers }); } catch (e) { if (!range) throw e; return new Response(null, { status: 416 }); }
   if (!obj) return json({ error: 'Foto tidak ditemukan' }, 404);
-  const headers = { 'content-type': TYPES[file.split('.')[1]], 'accept-ranges': 'bytes', 'cache-control': 'private, max-age=86400', 'x-content-type-options': 'nosniff', etag: obj.httpEtag };
+  if (!('body' in obj)) return new Response(null, { status: 304, headers: { etag: obj.httpEtag, 'cache-control': 'private, no-cache' } }); // If-None-Match: the phone's copy is still good
+  // no-cache: the phone asks every time (a short 304 when nothing changed), so a picture the committee deleted is gone at once
+  const headers = { 'content-type': TYPES[file.split('.')[1]], 'accept-ranges': 'bytes', 'cache-control': 'private, no-cache', 'x-content-type-options': 'nosniff', etag: obj.httpEtag };
   if (!range) return new Response(obj.body, { headers: { ...headers, 'content-length': String(obj.size) } });
   const length = Math.min(range.length ?? Infinity, obj.size - range.offset);
   return new Response(obj.body, { status: 206, headers: { ...headers, 'content-length': String(length), 'content-range': `bytes ${range.offset}-${range.offset + length - 1}/${obj.size}` } });

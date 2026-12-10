@@ -32,6 +32,10 @@
     load();
   });
   $('#grid').addEventListener('click', e => { const b = e.target.closest('.gl-c'); if (b) location.hash = b.dataset.id; });
+  // the list is fetched again when the page comes back to the front, and every minute: new sessions appear, deleted ones go
+  addEventListener('visibilitychange', () => { if (!document.hidden && !$('#view').open) load(); });
+  setInterval(() => { if (!document.hidden && !$('#view').open && pass()) load(); }, 60_000);
+  $('#grid').addEventListener('error', e => { if (e.target.tagName === 'IMG') e.target.closest('li')?.remove(); }, true); // deleted in the meantime
 
   /* one session */
   // pick: 0 = the finished frame (live and still), 'slide' = the pictures without it as a slideshow, 1–8 = one of those pictures
