@@ -17,7 +17,7 @@
   const show = id => {
     screen = id;
     $$('.scr').forEach(s => { s.hidden = s.id !== 's-' + id; });
-    document.body.dataset.scr = REMOTE ? id : ''; $('#open-set').hidden = REMOTE ? id !== 'pay' && id !== 'ready' : id !== 'scan'; $('#cancel').hidden = id !== 'frame' && id !== 'shoot'; $('#quit').close();
+    document.body.dataset.scr = REMOTE ? id : ''; $('#open-set').hidden = REMOTE ? id !== 'pay' && id !== 'ready' : id !== 'scan'; $('#cancel').hidden = id !== 'frame' && id !== 'shoot'; $('#quit').close(); $('#big').close();
     $('#guest').textContent = ses ? `${ses.name} · No. ${no3(ses.no)}` : '';
     $('#s-' + id).focus({ preventScroll: true });
   };
@@ -52,9 +52,6 @@
     $$('.js-mirror').forEach(b => { b.setAttribute('aria-pressed', on); });
   };
   const setMirror = on => { store.set('mirror', on ? '1' : '0'); showMirror(); };
-  // a phone held upright gives an upright picture, and the photos (3:2, slots lying down) then use only a band across its middle,
-  // which looks far too close. The picture says so itself: its size changes when the phone is turned, and then the hint goes.
-  ['#v-shot', '#v-ready'].forEach(id => { const v = $(id); const tall = () => v.closest('.bt-view, .cam').classList.toggle('tall', v.videoHeight > v.videoWidth * 1.05); v.addEventListener('resize', tall); v.addEventListener('loadedmetadata', tall); v.addEventListener('emptied', tall); });
   // front ('user') or back ('environment') camera, when no camera is picked from the list; flipping picks the other and mirrors only the front one
   const facing = () => store.get('facing') === 'environment' ? 'environment' : 'user';
   const camList = async () => {
@@ -220,6 +217,18 @@
     const d = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key]; if (!d) return;
     e.preventDefault(); const l = inGroup(kindOf(frame), partOf(frame)); pickFrame(l[(l.indexOf(frame) + d + l.length) % l.length]); $('.bt-f[aria-checked=true]').focus();
   });
+  // full view: the frame as large as the screen allows, to see it clearly on a phone. Live camera while choosing, the pictures taken while shooting.
+  $$('.js-full').forEach(b => b.addEventListener('click', e => {
+    e.stopPropagation(); const d = $('#big'), cv = $('#c-big'); cv.style.setProperty('--ar', frame.w / frame.h); d.showModal();
+    const loop = () => {
+      if (!d.open) return;
+      const width = Math.min(frame.w, Math.round(cv.clientWidth * Math.min(devicePixelRatio, 2)));
+      if (width) draw(cv, frame, ses, screen === 'frame' ? frame.slots.map(() => live.videoWidth && stream ? live : null) : shots, { width, mirror: mirrored(), t: performance.now() / 1000, pos: screen === 'frame' ? [] : pos });
+      setTimeout(() => requestAnimationFrame(loop), screen === 'frame' ? 50 : 250);
+    };
+    loop();
+  }));
+  $('#big').addEventListener('click', () => $('#big').close()); // a tap anywhere closes it
   let choosing = false;
   async function useFrame() {
     if (choosing || screen !== 'frame') return;
