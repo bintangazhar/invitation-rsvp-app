@@ -62,6 +62,11 @@ video.mirror{transform:scaleX(-1)}
 .bt-flip,.bt-mirror{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:48px;min-width:52px;padding:0 12px;border:2px solid #16131C;border-radius:var(--radius-pill);background:#fff;color:#16131C;font:700 15px var(--font-body);white-space:nowrap;cursor:var(--cur-pointer)}.bt-flip[hidden]{display:none}
 .bt-flip svg,.bt-mirror svg{display:block;flex:none;width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .bt-mirror[aria-pressed=true]{background:#D8FFB0}
+.bt-rotate{display:none;position:absolute;left:12px;right:12px;bottom:12px;z-index:1;align-items:center;justify-content:center;gap:8px;margin:0;padding:10px 14px;border:2px solid #16131C;border-radius:var(--radius-md);background:#FFC83D;color:#16131C;font:700 15px/1.3 var(--font-body);text-align:left;pointer-events:none}
+.tall .bt-rotate{display:flex}
+.bt-rotate svg{flex:none;width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;animation:bt-turn 2.4s ease-in-out infinite}
+@keyframes bt-turn{0%,30%{rotate:-90deg}60%,100%{rotate:0deg}}
+@media (prefers-reduced-motion:reduce){.bt-rotate svg{animation:none}}
 .bt-flip:focus-visible,.bt-mirror:focus-visible{outline-offset:2px}
 .bt-count{position:absolute;inset:auto 0 3%;text-align:center;font-family:var(--font-display);font-weight:900;font-size:min(17cqw,22dvh);line-height:1;color:#fff;-webkit-text-stroke:10px #16131C;paint-order:stroke fill;pointer-events:none}
 .bt-flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}
@@ -156,24 +161,23 @@ video.mirror{transform:scaleX(-1)}
 }
 /* a phone held upright (photobooth remote): a large camera, and the frames in one row that scrolls sideways */
 @media (orientation:portrait) and (max-width:600px){
-  /* Make frame picking a clear, full-screen step on remote phones. Keep the
-     selected design large enough to compare and the action anchored below. */
-  .s-frame{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,30dvh) minmax(0,1fr);gap:12px;padding:8px 14px max(14px,env(safe-area-inset-bottom));overflow:hidden}
+  /* picking a frame on a phone: the chosen frame takes all the height left, the choices are one row that scrolls sideways
+     and Pakai frame ini stays at the bottom. The title is left out here: the clock above already says what this step is. */
+  .s-frame{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;gap:10px;padding:4px 14px max(12px,env(safe-area-inset-bottom));overflow:hidden}
   .s-frame .bt-stage{min-height:0}
-  .s-frame .bt-stage>canvas{max-height:30dvh;width:min(100cqw,calc(30dvh*var(--ar,1)))}
-  .s-frame .bt-side{justify-content:flex-start;gap:10px;overflow:hidden}
-  .s-frame .bt-side h1{font-size:26px;margin:0}
-  .s-frame .bt-kinds button{min-height:48px;font-size:16px}
-  .s-frame .bt-frames,.s-frame .bt-frames.many,.s-frame .bt-frames.many.most{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-flow:row;grid-auto-columns:auto;gap:10px;overflow:auto;overscroll-behavior:contain;padding:2px 4px 8px}
-  .s-frame .bt-f,.s-frame .bt-frames.many .bt-f{gap:5px;padding:8px 6px}
-  .s-frame .bt-f canvas,.s-frame .bt-frames.many .bt-f canvas{height:clamp(88px,13dvh,118px);margin:0}
-  .s-frame .bt-f b,.s-frame .bt-f em,.s-frame .bt-frames.many .bt-f b,.s-frame .bt-frames.many .bt-f em{font-size:14px}
-  .s-frame #use-frame{height:56px;min-height:56px;flex:none}
+  .s-frame .bt-side{justify-content:flex-start;gap:8px;overflow:visible}
+  .s-frame .bt-side h1{display:none}
+  .s-frame .bt-kinds button{min-height:44px;font-size:15px}
+  .s-frame .bt-frames,.s-frame .bt-frames.many,.s-frame .bt-frames.many.most{display:grid;grid-auto-flow:column;grid-template-columns:none;grid-auto-columns:86px;gap:8px;overflow-x:auto;overflow-y:hidden;overscroll-behavior:contain;scroll-snap-type:x proximity;padding:4px 4px 6px;flex:none}
+  .s-frame .bt-f,.s-frame .bt-frames.many .bt-f{gap:2px;padding:6px 4px;scroll-snap-align:start}
+  .s-frame .bt-f canvas,.s-frame .bt-frames.many .bt-f canvas{height:clamp(64px,10dvh,92px);margin:0}
+  .s-frame .bt-f b,.s-frame .bt-frames.many .bt-f b{font-size:13px;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+  .s-frame .bt-f em,.s-frame .bt-frames.many .bt-f em{font-size:12px}
+  .s-frame #use-frame{height:54px;min-height:54px;flex:none}
   .s-shoot{grid-template-rows:min(calc(64vw + 150px),62dvh) minmax(0,1fr);gap:16px}
   .bt-live{gap:10px}
   .bt-bar{min-height:0;gap:10px}.bt-bar p{font-size:16px}.bt-bar .btn{min-width:0;height:52px;padding:0 16px;font-size:16px}
   .bt-frames,.bt-frames.many,.bt-frames.many.most{grid-auto-flow:column;grid-template-columns:none;grid-auto-columns:84px;overflow-x:auto;overflow-y:hidden;flex:none}
-  .bt-frames .bt-f canvas{height:112px}
   .bt-side{justify-content:flex-start;gap:14px}
   .s-frame h1,.s-done h1{font-size:24px}
 }
@@ -194,3 +198,20 @@ video.mirror{transform:scaleX(-1)}
 @media (max-width:700px),(orientation:portrait){#s-ready{grid-template-columns:minmax(0,440px);align-content:start;overflow:auto;padding-top:16px}.bt-ready-cam{grid-row:1}}
 @media (max-height:620px){.booth .btn{height:54px}.bt-top{min-height:60px}.bt-f canvas{height:13dvh;margin-bottom:2px}.bt-f{padding:4px}.many .bt-f canvas{height:9dvh}.many .bt-f{padding:2px}.bt-kinds button{min-height:44px}.bt-side{gap:12px}.bt-steps{margin-top:14px}.bt-steps li{padding:7px 0}}
 @media (prefers-reduced-motion:reduce){.bt-flash.on{animation:none}}
+/* a phone on its side (what the hint above asks for): a slim header and one short row of buttons, so the camera gets the height */
+@media (orientation:landscape) and (max-height:500px){
+  .bt-top{min-height:52px;padding-top:6px;padding-bottom:4px;gap:12px}
+  .bt-brand .pl-n,.bt-brand .pl-t,.bt-guest{visibility:hidden}.bt-brand .pl-n,.bt-brand .pl-t{display:none}
+  .bt-clock{padding:2px 12px}.bt-clock b{font-size:26px}.bt-clock .pix{display:none}
+  .booth .btn{height:46px}
+  .scr{gap:16px;padding:4px max(16px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+  .s-shoot{grid-template-columns:minmax(0,1fr) auto;grid-template-rows:minmax(0,1fr)}
+  .s-shoot .bt-stage{width:min(28vw,220px)}
+  .bt-live{grid-template-rows:minmax(0,1fr) auto;gap:8px}
+  .bt-bar{min-height:0;flex-wrap:nowrap;gap:8px}.bt-bar p{flex:1 1 auto;font-size:14px;line-height:1.3}
+  .bt-bar .btn{flex:none;min-width:0;padding:0 16px;font-size:14px}
+  .bt-pick{display:none}
+  .bt-flip,.bt-mirror{height:40px;min-width:44px;padding:0 8px}.bt-tools{left:8px;top:8px;gap:6px}
+  .bt-zoom button{height:40px;min-width:44px;padding:0 8px}.bt-zoom{right:8px;top:8px}
+  .s-frame .bt-side{gap:8px}.s-frame h1{font-size:22px}.bt-kinds button{min-height:40px;font-size:15px}
+}

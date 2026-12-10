@@ -48,12 +48,15 @@
   const mirrored = () => store.get('mirror') !== '0';
   // mirror: only how the camera is shown while taking pictures (like a mirror); the pictures themselves are never flipped
   const showMirror = () => {
-    const on = mirrored(); ['#v-shot', '#v-test', '#v-ready'].forEach(v => $(v).classList.toggle('mirror', on)); $('#mirror').checked = on;
-    $$('.js-mirror').forEach(b => { b.setAttribute('aria-pressed', on); b.querySelector('.lbl').textContent = on ? 'Mirror: on' : 'Mirror: off'; });
+    const on = mirrored(); ['#v-shot', '#v-test', '#v-ready', '#v-scan'].forEach(v => $(v).classList.toggle('mirror', on)); $('#mirror').checked = on;
+    $$('.js-mirror').forEach(b => { b.setAttribute('aria-pressed', on); });
   };
   const setMirror = on => { store.set('mirror', on ? '1' : '0'); showMirror(); };
+  // a phone held upright gives an upright picture, and the photos (3:2, slots lying down) then use only a band across its middle,
+  // which looks far too close. The picture says so itself: its size changes when the phone is turned, and then the hint goes.
+  ['#v-shot', '#v-ready'].forEach(id => { const v = $(id); const tall = () => v.closest('.bt-view, .cam').classList.toggle('tall', v.videoHeight > v.videoWidth * 1.05); v.addEventListener('resize', tall); v.addEventListener('loadedmetadata', tall); v.addEventListener('emptied', tall); });
   // front ('user') or back ('environment') camera, when no camera is picked from the list; flipping picks the other and mirrors only the front one
-  const facing = kind => kind === 'shot' && store.get('facing') === 'environment' ? 'environment' : 'user';
+  const facing = () => store.get('facing') === 'environment' ? 'environment' : 'user';
   const camList = async () => {
     cams = (await navigator.mediaDevices?.enumerateDevices().catch(() => []) ?? []).filter(d => d.kind === 'videoinput' && d.deviceId);
     $$('.js-sel').forEach(sel => {
@@ -88,6 +91,7 @@
       s.getVideoTracks()[0].addEventListener('ended', () => { if (run === camRun) { stopCam(); msg('Kamera terputus. Cek kabelnya, lalu coba lagi.', true); } });
       await video.play();
       if (run !== camRun) return false;
+      const side = s.getVideoTracks()[0].getSettings?.().facingMode; if ((side === 'user' || side === 'environment') && side !== store.get('side')) { store.set('side', side); setMirror(side === 'user'); }
       msg('', false); camList();
       return true;
     } catch (e) {
@@ -125,7 +129,7 @@
   /* 1 · scan */
   const scanSay = (kind, name, note = '') => {
     if (REMOTE) { if (kind !== 'idle' || name !== 'Siap scan') toast(name === 'Sesi dibatalkan' ? 'Sesi dibatalkan. Tiketmu masih bisa dipakai.' : note || name); return; } $('#scan-res').dataset.kind = kind; $('#scan-name').textContent = name; $('#scan-note').textContent = note; };
-  const toScan = () => { ses = null; shots = []; $('#clock').hidden = true; if (REMOTE) { remoteHome(); pump(); makeLives(); return; } show('scan'); scanSay('idle', 'Siap scan'); scanLoop(); pump(); makeLives(); };
+  const toScan = () => { ses = null; shots = []; $('#clock').hidden = true; if (REMOTE) { remoteHome(); pump(); makeLives(); return; } show('scan'); showMirror(); scanSay('idle', 'Siap scan'); scanLoop(); pump(); makeLives(); };
   async function scanLoop() {
     const v = $('#v-scan');
     if (!(await openCam('scan', v, $('#scan-off')))) return;
@@ -589,7 +593,7 @@
   // flip: the other side of the phone. The list is set back to "Otomatis", because a camera picked there always wins over the side
   $$('.js-flip').forEach(b => b.addEventListener('click', () => {
     if (busy && !answer) return; // not in the middle of a countdown
-    const back = store.get('facing') !== 'environment'; store.set('facing', back ? 'environment' : 'user'); store.set('cam-shot', null); setMirror(!back);
+    const back = store.get('facing') !== 'environment'; store.set('facing', back ? 'environment' : 'user'); store.set('cam-shot', null); store.set('cam-scan', null); setMirror(!back);
     camList(); openHere();
   }));
   $('#mirror').addEventListener('change', e => setMirror(e.target.checked));
