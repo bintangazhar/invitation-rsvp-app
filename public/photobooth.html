@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="id" data-theme="dark" data-hue="pink">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Photobooth · IKOBASIK 4.0</title>
+<meta name="theme-color" content="#110E18">
+<link rel="icon" href="favicon.svg?v=1" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@400;500;700;900&family=Space+Grotesk:wght@400;500;600;700&family=Silkscreen&family=Pacifico&display=swap">
+<link rel="stylesheet" href="styles.css?v=e3ac74f6ca">
+<link rel="stylesheet" href="photobooth.css">
+</head>
+<body class="booth">
+<div class="sky"></div><div class="veil"></div>
+
+<header class="bt-top">
+  <span class="plate bt-brand"><svg class="pl-cam" viewBox="0 0 16 13" shape-rendering="crispEdges" aria-hidden="true"><path fill="#16131C" d="M5 0h6v1h1v1h3v1h1v9h-1v1H1v-1H0V3h1V2h3V1h1z"/><path fill="#F4F6FA" d="M5 1h6v1h1v1h3v2H1V3h3V2h1z"/><path fill="#FF3EA5" d="M1 5h14v7H1z"/><path fill="#16131C" d="M6 4h4v1h1v1h1v4h-1v1h-1v1H6v-1H5v-1H4V6h1V5h1z"/><path fill="#A8E9FF" d="M6 5h4v1h1v4h-1v1H6v-1H5V6h1z"/><path fill="#fff" d="M6 6h2v2H6z"/><path class="pl-led" fill="#D8FFB0" d="M13 3h1v1h-1z"/></svg><span class="pl-n">IKOBASIK 4.0</span> <span class="pl-t">PHOTOBOOTH</span></span>
+  <span class="bt-guest" id="guest"></span>
+  <div class="bt-clock" id="clock" role="timer" hidden><span class="pix" id="clock-k"></span><b id="clock-v">0:00</b></div>
+  <button type="button" class="pill" id="cancel" hidden>Batalkan</button>
+  <button type="button" class="pill" id="open-set" hidden>Pengaturan</button>
+</header>
+
+<main>
+  <!-- staff open the booth once per device -->
+  <section class="scr" id="s-login" tabindex="-1" aria-label="Buka booth" hidden>
+    <form class="panel bt-small" id="login" novalidate>
+      <div class="panel-bar"><span class="pix">buka_booth.exe</span><span><i></i><i></i><i></i></span></div>
+      <div class="panel-body">
+        <h1 class="h-xl">Buka photobooth</h1>
+        <p>Cukup sekali di perangkat ini. Kuncinya tidak disimpan di sini.</p>
+        <div class="field"><label class="pix muted" for="key">Kunci admin</label><input id="key" type="password" autocomplete="off" aria-describedby="login-err"></div>
+        <div class="err" id="login-err" role="alert"></div>
+        <button class="btn" type="submit">Buka</button>
+      </div>
+    </form>
+  </section>
+
+  <section class="scr s-scan" id="s-scan" tabindex="-1" aria-label="Scan day pass" hidden>
+    <div class="bt-intro">
+      <h1>Tunjukkan QR day pass kamu</h1>
+      <p>Buka day pass di HP, ketuk supaya QR-nya besar, lalu arahkan ke kamera.</p>
+      <ol class="bt-steps"><li><b>2 menit</b> pilih frame</li><li><b>5 menit</b> sesi potret</li><li><b>Scan QR</b> untuk ambil foto dan versi live-nya</li></ol>
+    </div>
+    <div class="panel bt-scan">
+      <div class="panel-bar"><span class="pix">scan_pass.exe</span><span><i></i><i></i><i></i></span></div>
+      <div class="cam"><video id="v-scan" class="mirror" playsinline muted aria-label="Kamera untuk scan QR"></video><div class="cam-frame"></div><div class="cam-off" id="scan-off"><p></p><button type="button" class="pill js-cam" hidden>Coba lagi</button></div></div>
+      <div class="ci-res" id="scan-res" data-kind="idle"><div class="ci-txt" role="status"><div class="ci-name" id="scan-name">Siap scan</div><div class="ci-note" id="scan-note"></div></div></div>
+    </div>
+  </section>
+
+  <section class="scr s-frame" id="s-frame" tabindex="-1" aria-label="Pilih frame" hidden>
+    <div class="bt-stage"><canvas id="c-frame" role="img" aria-label="Pratinjau frame"></canvas></div>
+    <div class="bt-side">
+      <h1>Pilih frame</h1>
+      <div class="bt-kinds" id="kinds" role="group" aria-label="Ukuran"><button type="button" data-kind="strip">Strip</button><button type="button" data-kind="duo">2 strip</button><button type="button" data-kind="4r">4R</button></div>
+      <div class="bt-kinds" id="counts" role="group" aria-label="Jumlah foto"></div>
+      <div class="bt-frames" id="frames" role="radiogroup" aria-label="Frame"></div>
+      <button type="button" class="btn" id="use-frame">Pakai frame ini</button>
+    </div>
+  </section>
+
+  <section class="scr s-shoot" id="s-shoot" tabindex="-1" aria-label="Ambil foto" hidden>
+    <div class="bt-live">
+      <div class="bt-view" id="view"><video id="v-shot" playsinline muted aria-label="Kamera foto"></video><canvas id="still" hidden></canvas><div class="bt-crop" id="crop" tabindex="0" role="group" aria-label="Bagian foto yang masuk frame. Geser atau pakai tombol panah." hidden></div><div class="bt-zoom" id="zoom" role="group" aria-label="Zoom" hidden><button type="button" data-z="-1" aria-label="Zoom out" title="Zoom out"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button><button type="button" data-z="0" aria-label="Reset" title="Reset"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5v5h5M4.6 10A8 8 0 1 1 4 13.5"/></svg></button><button type="button" data-z="1" aria-label="Zoom in" title="Zoom in"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></div><div class="bt-count" id="count" aria-live="assertive"></div><div class="bt-flash" id="flash"></div><div class="cam-off" id="shot-off"><p></p><button type="button" class="pill js-cam" hidden>Coba lagi</button></div></div>
+      <div class="bt-bar"><p id="tip" role="status"></p><button type="button" class="btn alt" id="reframe" hidden>Ganti frame</button><button type="button" class="btn alt" id="redo" hidden>Ulang</button><button type="button" class="btn" id="go">Mulai foto</button><button type="button" class="btn alt" id="finish" hidden>Selesai</button></div>
+      <label class="bt-pick" id="pick" hidden><span class="pix">Kamera</span><select class="js-sel" data-cam="shot"></select></label>
+    </div>
+    <div class="bt-stage"><div class="bt-strip" id="strip"><canvas id="c-strip" role="img" aria-label="Hasil sementara"></canvas></div></div>
+  </section>
+
+  <section class="scr s-done" id="s-done" tabindex="-1" aria-label="Hasil foto" hidden>
+    <div class="bt-stage"><img id="result" alt="Hasil photobooth"><video id="result-live" loop muted playsinline hidden aria-label="Versi live hasil photobooth"></video></div>
+    <div class="bt-side">
+      <h1>Scan untuk ambil fotomu</h1>
+      <a class="bt-qr" id="qr" target="_blank" aria-label="Buka fotomu di galeri"></a>
+      <p id="up" role="status"></p>
+      <button type="button" class="btn" id="close">Selesai</button>
+    </div>
+  </section>
+</main>
+
+<dialog class="bt-set" id="set" aria-labelledby="set-t">
+  <div class="panel-bar"><span class="pix">pengaturan.exe</span><a class="pill bt-link" href="/galeri" target="_blank">Buka galeri</a><button type="button" class="pill" id="set-x">Tutup</button></div>
+  <div class="bt-set-b">
+    <h2 id="set-t">Kamera</h2>
+    <label class="bt-pick"><span>Kamera foto</span><select class="js-sel" data-cam="shot"></select></label>
+    <div class="bt-test"><video id="v-test" playsinline muted aria-label="Tes kamera foto"></video><span class="pix" id="test-k"></span></div>
+    <label class="bt-pick"><span>Kamera scan QR</span><select class="js-sel" data-cam="scan"></select></label>
+    <label class="check"><input type="checkbox" id="mirror"><span><b>Mirror</b></span></label>
+    <h2>Upload</h2>
+    <p id="queue" role="status"></p>
+    <div class="bt-row"><button type="button" class="pill" id="retry">Upload sekarang</button><button type="button" class="pill" id="save">Simpan ke perangkat ini</button></div>
+    <h2>Sesi tamu</h2>
+    <form id="staff" class="bt-row" novalidate><div class="field"><label class="pix muted" for="skey">Kunci admin</label><input id="skey" type="password" autocomplete="off" aria-describedby="staff-err"></div><button class="pill" type="submit">Lihat sesi</button></form>
+    <div class="err" id="staff-err" role="alert"></div>
+    <ol class="mg-list" id="sessions"></ol>
+  </div>
+</dialog>
+<dialog class="bt-set bt-ask" id="quit" aria-labelledby="quit-t">
+  <div class="bt-set-b">
+    <h2 id="quit-t">Batalkan sesi foto?</h2>
+    <p>Foto di sesi ini dihapus. Day pass kamu masih bisa dipakai lagi.</p>
+    <button type="button" class="btn" id="quit-no">Lanjut foto</button>
+    <button type="button" class="btn alt" id="quit-yes">Batalkan sesi</button>
+  </div>
+</dialog>
+<div class="toast" id="toast" role="status"></div>
+
+<script src="vendor/qrcode.js?v=e3ac74f6ca"></script>
+<script src="photobooth-frames.js"></script>
+<script src="photobooth.js"></script>
+</body>
+</html>

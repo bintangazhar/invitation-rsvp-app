@@ -2,8 +2,10 @@ import { cancelRsvp, getRsvp, precheckProof, guestProof, postRsvp } from './rsvp
 import { adminRoute, getConfig } from './admin.js';
 import { getOgImage, servePage } from './preview.js';
 import { guestRundown } from './rundown.js';
+import { boothRoute, gallery, photos } from './booth.js';
 
 export { CheckinLog } from './checkin.js';
+export { PhotoBooth } from './booth.js';
 
 export default {
   async fetch(request, env, ctx) {
@@ -19,6 +21,9 @@ export default {
     if (url.pathname === '/api/proof' && request.method === 'POST') return guestProof(request, env);
     if (url.pathname === '/api/rundown' && request.method === 'POST') return guestRundown(request, env);
     if (url.pathname.startsWith('/api/admin/')) return adminRoute(request, env, ctx, url.pathname);
+    if (url.pathname.startsWith('/api/booth/')) return boothRoute(request, env, ctx, url);
+    if (url.pathname === '/api/galeri' && request.method === 'POST') return gallery(request, env, ctx);
+    if (url.pathname.startsWith('/api/foto/') && request.method === 'GET') return photos(request, env, ctx, url.pathname);
     if (url.pathname.startsWith('/api/og/')) return getOgImage(env, url.pathname);
     if (url.pathname === '/') return servePage(request, env);
     // everything else is a static file from public/

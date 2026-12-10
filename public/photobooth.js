@@ -1,0 +1,576 @@
+/* IKOBASIK photobooth. Server side: src/booth.js. Pictures are written to this device (IndexedDB) the moment they are taken and only
+   removed once the server has them, so a reload, a crash or a lost connection never costs a guest their pictures. */
+(() => {
+  const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+  const { FRAMES, draw, ready, printSize, RAW, window32 } = window.BoothFrames;
+  const store = { get(k) { try { return localStorage.getItem('ikb-booth-' + k); } catch { return null; } }, set(k, v) { try { v === null ? localStorage.removeItem('ikb-booth-' + k) : localStorage.setItem('ikb-booth-' + k, v); } catch {} } };
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+  const no3 = n => String(n).padStart(3, '0');
+  let toastT; const toast = m => { const t = $('#toast'); t.textContent = m; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 4000); };
+
+  let screen = '', ses = null, frame = FRAMES[0], shots = []; // ses: the running session; shots: one canvas (or null) per slot
+  const show = id => {
+    screen = id;
+    $$('.scr').forEach(s => { s.hidden = s.id !== 's-' + id; });
+    $('#open-set').hidden = id !== 'scan'; $('#cancel').hidden = id !== 'frame' && id !== 'shoot'; $('#quit').close();
+    $('#guest').textContent = ses ? `${ses.name} · No. ${no3(ses.no)}` : '';
+    $('#s-' + id).focus({ preventScroll: true });
+  };
+
+  /* server */
+  const call = async (path, { method = 'POST', body, raw, auth = 'Booth ' + store.get('token') } = {}) => {
+    const r = await fetch('/api/booth/' + path, { method, headers: { authorization: auth }, body: raw ?? (body && JSON.stringify(body)), signal: AbortSignal.timeout(raw ? 90_000 : 12_000) });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) throw Object.assign(new Error(data.error || 'Gagal'), { status: r.status });
+    return data;
+  };
+
+  /* device storage. drafts: { id, no, name, frame, until, shots, clips: [Blob|null] } of a session in progress;
+     lives: { id, no, name, frame, clips, shots } whose live version still has to be made; queue: { sid, file, blob } waiting to be uploaded */
+  const db = new Promise((ok, no) => {
+    const r = indexedDB.open('ikb-booth', 1);
+    r.onupgradeneeded = () => { r.result.createObjectStore('drafts', { keyPath: 'id' }); r.result.createObjectStore('lives', { keyPath: 'id' }); r.result.createObjectStore('queue', { keyPath: 'key', autoIncrement: true }); };
+    r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error);
+  });
+  db.catch(() => toast('Browser ini tidak bisa menyimpan foto. Jangan pakai mode incognito'));
+  const tx = async (stores, mode, run) => { const t = (await db).transaction(stores, mode); const req = run(t); return new Promise((ok, no) => { t.oncomplete = () => ok(req?.result); t.onerror = t.onabort = () => no(t.error); }); };
+  const all = name => tx([name], 'readonly', t => t.objectStore(name).getAll());
+  navigator.storage?.persist?.().catch(() => {});
+
+  /* cameras: 'shot' takes the pictures, 'scan' reads the QR. Only one is open at a time (tablets allow no more). */
+  let stream = null, camRun = 0, cams = [];
+  const stopCam = () => { camRun++; stream?.getTracks().forEach(t => t.stop()); stream = null; ['#v-scan', '#v-shot', '#v-test'].forEach(v => { $(v).srcObject = null; }); };
+  const mirrored = () => store.get('mirror') !== '0';
+  const camList = async () => {
+    cams = (await navigator.mediaDevices?.enumerateDevices().catch(() => []) ?? []).filter(d => d.kind === 'videoinput' && d.deviceId);
+    $$('.js-sel').forEach(sel => {
+      const cur = store.get('cam-' + sel.dataset.cam) || '';
+      sel.innerHTML = '<option value="">Otomatis</option>' + cams.map((d, i) => `<option value="${esc(d.deviceId)}">${esc(d.label || 'Kamera ' + (i + 1))}</option>`).join('') + (cur && !cams.some(d => d.deviceId === cur) ? `<option value="${esc(cur)}">Tidak tersambung</option>` : '');
+      sel.value = cur;
+    });
+    $('#pick').hidden = cams.length < 2;
+  };
+  const CAM_ERR = { NotAllowedError: 'Izin kamera ditolak. Izinkan kamera di pengaturan browser, lalu coba lagi.', NotFoundError: 'Kamera tidak ditemukan. Cek kabelnya, lalu coba lagi.', NotReadableError: 'Kamera sedang dipakai aplikasi lain. Tutup aplikasinya, lalu coba lagi.' };
+  // opens the camera for `kind` in `video`; true when the picture is running
+  const openCam = async (kind, video, off) => {
+    stopCam();
+    const run = camRun, msg = (t, again) => { if (off) { off.hidden = !t; off.querySelector('p').textContent = t; off.querySelector('button').hidden = !again; } if (t && again && (!off || screen === 'frame')) toast(t); };
+    msg('Menyalakan kamera…', false);
+    const size = kind === 'shot' ? { width: { ideal: 1920 }, height: { ideal: 1080 } } : { width: { ideal: 1280 }, height: { ideal: 720 } };
+    const want = store.get('cam-' + kind);
+    try {
+      if (!navigator.mediaDevices?.getUserMedia) throw new Error('unsupported');
+      let s;
+      try { s = await navigator.mediaDevices.getUserMedia({ audio: false, video: { ...size, ...(want ? { deviceId: { exact: want } } : { facingMode: 'user' }) } }); }
+      catch (e) {
+        if (!want || (e.name !== 'OverconstrainedError' && e.name !== 'NotFoundError')) throw e;
+        s = await navigator.mediaDevices.getUserMedia({ audio: false, video: { ...size, facingMode: 'user' } });
+        toast(`Kamera ${kind === 'shot' ? 'foto' : 'scan'} yang dipilih tidak tersambung, memakai kamera lain`);
+      }
+      if (run !== camRun) { s.getTracks().forEach(t => t.stop()); return false; }
+      stream = s; video.srcObject = s;
+      s.getVideoTracks()[0].addEventListener('ended', () => { if (run === camRun) { stopCam(); msg('Kamera terputus. Cek kabelnya, lalu coba lagi.', true); } });
+      await video.play();
+      if (run !== camRun) return false;
+      msg('', false); camList();
+      return true;
+    } catch (e) {
+      if (run === camRun) { stopCam(); msg(CAM_ERR[e.name] || 'Kamera gagal dinyalakan.', true); camList(); }
+      return false;
+    }
+  };
+  const openHere = () => {
+    if ($('#set').open) return openTest();
+    if (screen === 'scan') return scanLoop();
+    if (screen === 'frame' || screen === 'shoot') return openCam('shot', $('#v-shot'), $('#shot-off'));
+  };
+  $$('.js-cam').forEach(b => b.addEventListener('click', openHere));
+  $$('.js-sel').forEach(sel => sel.addEventListener('change', () => { store.set('cam-' + sel.dataset.cam, sel.value || null); camList(); if (sel.dataset.cam === 'shot') openHere(); }));
+  navigator.mediaDevices?.addEventListener?.('devicechange', () => { camList(); if (!stream && !busy) openHere(); }); // plugged back in
+  let wake = null; const stayAwake = async () => { try { if (!wake || wake.released) wake = await navigator.wakeLock.request('screen'); } catch {} };
+  document.addEventListener('visibilitychange', () => { if (document.hidden) wentAway = true; else { stayAwake(); makeLives(); if (!stream && !busy) openHere(); } });
+
+  /* QR reader: the browser's own where it works, otherwise jsQR (same approach as check-in in app.js) */
+  const jsReader = async v => {
+    if (!window.jsQR) await new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'vendor/jsqr.js?v=1'; s.onload = ok; s.onerror = () => { s.remove(); no(new Error('jsqr')); }; document.head.append(s); });
+    const cv = document.createElement('canvas'), c = cv.getContext('2d', { willReadFrequently: true }), SIZES = [1280, 640, 1000]; let n = 0;
+    return async () => {
+      const k = Math.min(1, SIZES[n++ % SIZES.length] / Math.max(v.videoWidth, v.videoHeight));
+      cv.width = Math.round(v.videoWidth * k); cv.height = Math.round(v.videoHeight * k); c.drawImage(v, 0, 0, cv.width, cv.height);
+      return jsQR(c.getImageData(0, 0, cv.width, cv.height).data, cv.width, cv.height, { inversionAttempts: 'dontInvert' })?.data;
+    };
+  };
+  const makeReader = async v => {
+    try { if ((await BarcodeDetector.getSupportedFormats()).includes('qr_code')) { const d = new BarcodeDetector({ formats: ['qr_code'] }); return async () => (await d.detect(v))[0]?.rawValue; } } catch {}
+    return jsReader(v);
+  };
+
+  /* 1 · scan */
+  const scanSay = (kind, name, note = '') => { $('#scan-res').dataset.kind = kind; $('#scan-name').textContent = name; $('#scan-note').textContent = note; };
+  const toScan = () => { ses = null; shots = []; $('#clock').hidden = true; show('scan'); scanSay('idle', 'Siap scan'); scanLoop(); pump(); makeLives(); };
+  async function scanLoop() {
+    const v = $('#v-scan');
+    if (!(await openCam('scan', v, $('#scan-off')))) return;
+    const run = camRun; let read, errors = 0, last = '', seen = Date.now();
+    try { read = await makeReader(v); } catch { errors = 4; }
+    while (run === camRun) {
+      try {
+        const code = v.videoWidth && await read(); errors = 0;
+        if (code && run === camRun) {
+          const same = code === last && Date.now() - seen < 4000; last = code; seen = Date.now(); // a refused pass held still is asked once
+          if (!same && await onPass(code)) return;
+        } else if ($('#scan-res').dataset.kind !== 'idle' && Date.now() - seen > 8000) scanSay('idle', 'Siap scan');
+      } catch { if (++errors >= 5) { errors = 0; try { read = await jsReader(v); } catch { await wait(2000); } } }
+      await wait(120);
+    }
+  }
+  const onPass = async code => {
+    scanSay('idle', 'Mengecek day pass…');
+    let s;
+    try { s = await call('scan', { body: { code } }); }
+    catch (e) {
+      if (e.status === 401) { store.set('token', null); stopCam(); show('login'); return true; }
+      if (e.status === 409) scanSay('already', e.message, 'Satu day pass untuk satu sesi. Kalau ada kendala, panggil panitia.');
+      else if (e.status === 402) scanSay('bad', e.message, 'Upload dulu dari day pass di HP, lalu scan lagi.');
+      else if (e.status === 400 || e.status === 404) scanSay('bad', e.message);
+      else scanSay('bad', 'Koneksi gagal', 'Tunggu sebentar, lalu tunjukkan QR-nya lagi.');
+      return false;
+    }
+    if ($('#set').open) return false;
+    beep(880); ses = s;
+    const draft = (await all('drafts').catch(() => [])).find(d => d.id === s.id); // the page was reloaded halfway: go on with the pictures already taken
+    if (s.phase === 'photo') toShoot(FRAMES.find(f => f.id === s.frame) || FRAMES[0], s.left, draft); else toFrame(s.left);
+    return true;
+  };
+
+  /* clock */
+  let clockT;
+  const startClock = (label, left, onEnd) => {
+    clearInterval(clockT);
+    const end = Date.now() + left, el = $('#clock'); let warned = false;
+    $('#clock-k').textContent = label; el.hidden = false;
+    const tick = () => {
+      const s = Math.max(0, Math.ceil((end - Date.now()) / 1000));
+      $('#clock-v').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+      el.classList.toggle('low', s <= 20);
+      if (s === 20 && !warned) { warned = true; beep(520); }
+      if (Date.now() >= end) { clearInterval(clockT); onEnd(); }
+    };
+    clockT = setInterval(tick, 200); tick();
+  };
+
+  /* 2 · choose a frame, with the live camera in it */
+  const live = $('#v-shot');
+  // three kinds; "2 strip" and 4R are split once more by the number of pictures
+  const GROUPS = { strip: [['', 4, 4]], duo: [['4 foto', 4, 4], ['6 foto', 6, 6]], '4r': [['4 foto', 4, 4], ['5–6 foto', 5, 6], ['8 foto', 8, 8]] };
+  const kindOf = f => f.h === 3 * f.w ? 'strip' : f.w === 2000 && f.slots.length < 8 ? 'duo' : '4r', partOf = f => GROUPS[kindOf(f)].findIndex(([, a, b]) => f.slots.length >= a && f.slots.length <= b);
+  const inGroup = (kind, part) => FRAMES.filter(f => kindOf(f) === kind && partOf(f) === part);
+  const pickFrame = f => {
+    frame = f; const kind = kindOf(f), part = partOf(f), group = kind + part;
+    if ($('#frames').dataset.group !== group) {
+      const list = inGroup(kind, part); $('#frames').dataset.group = group; $('#frames').classList.toggle('many', list.length > (GROUPS[kind].length > 1 ? 5 : 10)); $('#frames').classList.toggle('most', list.length > 12); $('#frames').scrollTop = 0;
+      $('#counts').hidden = GROUPS[kind].length < 2; $('#counts').innerHTML = GROUPS[kind].map(([label], i) => `<button type="button" data-part="${i}" aria-pressed="${i === part}">${label}</button>`).join('');
+      $('#frames').innerHTML = list.map(x => `<button type="button" class="bt-f" role="radio" data-id="${x.id}"><canvas></canvas><b>${x.name}</b><em>${x.slots.length} foto</em></button>`).join('');
+      const cvs = $$('.bt-f canvas'); let i = 0; // one at a time, so the preview keeps moving
+      const next = () => { if (i < cvs.length && cvs[i].isConnected) { draw(cvs[i], list[i], ses || { no: 0 }, [], { width: Math.round(list[i].w / list[i].h * 400) }); i++; setTimeout(next, 0); } }; next();
+    }
+    $$('.bt-f').forEach(b => { const on = b.dataset.id === f.id; b.setAttribute('aria-checked', on); b.tabIndex = on ? 0 : -1; });
+    $$('#kinds button').forEach(b => b.setAttribute('aria-pressed', b.dataset.kind === kind));
+    $('#c-frame').style.setProperty('--ar', f.w / f.h);
+  };
+  $('#kinds').addEventListener('click', e => { const k = e.target.dataset.kind; if (k && k !== kindOf(frame)) pickFrame(inGroup(k, 0)[0]); });
+  $('#counts').addEventListener('click', e => { const n = e.target.dataset.part; if (!n || +n === partOf(frame)) return; const l = inGroup(kindOf(frame), +n); pickFrame(l.find(f => f.name === frame.name) || l[0]); $(`#counts [data-part="${n}"]`).focus(); }); // the same design if it has one
+  const toFrame = (left, f = FRAMES[0]) => {
+    delete $('#frames').dataset.group; // the thumbnails carry the number of this guest
+    pickFrame(f); $('#use-frame').disabled = false; show('frame');
+    openCam('shot', live, $('#shot-off'));
+    startClock('Pilih frame', left, useFrame); // time is up: the frame on screen is the one
+    const loop = () => {
+      if (screen !== 'frame') return;
+      const cv = $('#c-frame'), width = Math.min(900, Math.round(cv.clientWidth * Math.min(devicePixelRatio, 1.5)));
+      if (width) draw(cv, frame, ses, frame.slots.map(() => live.videoWidth && stream ? live : null), { width, mirror: mirrored(), t: performance.now() / 1000 });
+      setTimeout(() => requestAnimationFrame(loop), 50);
+    };
+    loop();
+  };
+  $('#frames').addEventListener('click', e => { const b = e.target.closest('.bt-f'); if (b) pickFrame(FRAMES.find(f => f.id === b.dataset.id)); });
+  $('#frames').addEventListener('keydown', e => {
+    const d = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key]; if (!d) return;
+    e.preventDefault(); const l = inGroup(kindOf(frame), partOf(frame)); pickFrame(l[(l.indexOf(frame) + d + l.length) % l.length]); $('.bt-f[aria-checked=true]').focus();
+  });
+  let choosing = false;
+  async function useFrame() {
+    if (choosing || screen !== 'frame') return;
+    choosing = true; clearInterval(clockT); $('#use-frame').disabled = true;
+    const f = frame; let left = 300_000;
+    try { const s = await call('frame', { body: { id: ses.id, frame: f.id } }); if (s.phase === 'photo') left = s.left; } catch {} // no connection: the booth's own clock is good enough
+    choosing = false; toShoot(f, left, null);
+  }
+  $('#use-frame').addEventListener('click', useFrame);
+  // changed their mind: possible until the first picture is taken
+  $('#reframe').addEventListener('click', async () => {
+    if (busy || timeUp || shots.some(Boolean)) return;
+    busy = true; paint(-1); $('#tip').textContent = '';
+    let s; try { s = await call('back', { body: { id: ses.id } }); } catch (e) { toast(e.status ? e.message : 'Koneksi gagal, coba lagi'); }
+    busy = false;
+    if (s?.phase === 'frame') toFrame(s.left, frame); else if (timeUp) finish(); else paint(-1);
+  });
+
+  /* 3 · take the pictures */
+  let busy = false, answer = null, timeUp = false, quit = false, blobs = [], clips = [], pos = [], aim = -1, sel = -1, until = 0; // pos: which part of each picture is in the frame; aim: the slot shown in the large view; sel: the finished picture being adjusted
+  const jpeg = (cv, q) => new Promise((ok, no) => cv.toBlob(b => b ? ok(b) : no(new Error('jpeg')), 'image/jpeg', q));
+  const saveDraft = () => tx(['drafts'], 'readwrite', t => { t.objectStore('drafts').put({ id: ses.id, no: ses.no, name: ses.name, frame: frame.id, until, shots: blobs, clips, pos }); });
+  const toCanvas = async blob => { const b = await createImageBitmap(blob), cv = document.createElement('canvas'); cv.width = b.width; cv.height = b.height; cv.getContext('2d').drawImage(b, 0, 0); b.close(); return cv; };
+  // the large view shows the whole 3:2 picture, with a window around what ends up in the frame
+  const fitView = i => {
+    aim = i; const box = $('#view').parentElement.getBoundingClientRect(), v = $('#view');
+    v.style.width = v.style.height = '100%';
+    const h = v.clientHeight, w = Math.min(box.width, h * RAW);
+    v.style.width = w + 'px'; v.style.height = w / RAW + 'px'; showCrop();
+  };
+  // moving and zooming is for a picture that has been taken; before that the window only shows what will be in the frame
+  const canMove = () => aim >= 0 && !!shots[aim] && !$('#still').hidden;
+  const showCrop = () => {
+    const el = $('#crop'), s = frame.slots[aim]; el.hidden = !s; $('#zoom').hidden = !canMove(); if (!s) return;
+    const p = canMove() ? pos[aim] : { x: .5, y: .5, z: 1 }, v = window32(s, p.z); el.classList.toggle('guide', !canMove()); el.tabIndex = canMove() ? 0 : -1;
+    Object.assign(el.style, { left: (1 - v.w) * p.x * 100 + '%', top: (1 - v.h) * p.y * 100 + '%', width: v.w * 100 + '%', height: v.h * 100 + '%' }); el.classList.toggle('full', v.w > .99 && v.h > .99);
+    $('#zoom [data-z="-1"]').disabled = p.z <= 1; $('#zoom [data-z="1"]').disabled = p.z >= ZMAX; $('#zoom [data-z="0"]').disabled = p.z === 1 && p.x === .5 && p.y === .5;
+  };
+  const ZMAX = 3;
+  const strip = () => draw($('#c-strip'), frame, ses, shots, { width: Math.min(frame.w, 700), pos });
+  const move = (i, dx, dy) => { // dx, dy: how far the window goes, in parts of the picture
+    const { z } = pos[i], v = window32(frame.slots[i], z), to = (p, d, size) => size > .99 ? p : Math.max(0, Math.min(1, p + d / (1 - size)));
+    pos[i] = { x: to(pos[i].x, dx, v.w), y: to(pos[i].y, dy, v.h), z }; showCrop(); if (shots[i]) strip();
+  };
+  const zoom = (i, to) => { // around the middle of the window
+    const s = frame.slots[i], p = pos[i], z = Math.max(1, Math.min(ZMAX, to)), a = window32(s, p.z), b = window32(s, z), keep = (q, m, n) => n > .99 ? .5 : Math.max(0, Math.min(1, ((1 - m) * q + m / 2 - n / 2) / (1 - n)));
+    pos[i] = { x: keep(p.x, a.w, b.w), y: keep(p.y, a.h, b.h), z }; showCrop(); if (shots[i]) strip();
+  };
+  const moved = () => { if (blobs.some(Boolean)) saveDraft().catch(() => {}); };
+  // dragging: `grab` gives what to do with every movement in pixels, or nothing when there is nothing to move. A short tap stays a tap.
+  const draggable = (el, grab) => el.addEventListener('pointerdown', e => {
+    const act = e.isPrimary && grab(e); if (!act) return;
+    let x = e.clientX, y = e.clientY, on = false;
+    const go = m => {
+      if (m.pointerId !== e.pointerId) return;
+      if (!on) { if (Math.hypot(m.clientX - x, m.clientY - y) < 6) return; on = true; el.setPointerCapture(e.pointerId); }
+      act(m.clientX - x, m.clientY - y); x = m.clientX; y = m.clientY;
+    };
+    const end = m => { if (m.pointerId !== e.pointerId) return; el.removeEventListener('pointermove', go); el.removeEventListener('pointerup', end); el.removeEventListener('pointercancel', end); if (on) { dragged = performance.now(); moved(); } };
+    el.addEventListener('pointermove', go); el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
+  });
+  let dragged = -1000, zoomT;
+  $('#zoom').addEventListener('click', e => { const d = e.target.closest('button')?.dataset.z; if (!d || !canMove()) return; if (+d) zoom(aim, Math.round(pos[aim].z * 5 + +d) / 5); else { pos[aim] = { x: .5, y: .5, z: 1 }; showCrop(); if (shots[aim]) strip(); } moved(); });
+  $('#view').addEventListener('wheel', e => { if (!canMove()) return; e.preventDefault(); zoom(aim, pos[aim].z * Math.exp(-e.deltaY * (e.ctrlKey ? .01 : .0015))); clearTimeout(zoomT); zoomT = setTimeout(moved, 400); }, { passive: false });
+  const fingers = new Map(); let apart = 0; // pinch
+  const spread = () => { const [a, b] = [...fingers.values()]; return Math.hypot(a.x - b.x, a.y - b.y) || 1; };
+  $('#view').addEventListener('pointerdown', e => { if (e.isPrimary) fingers.clear(); fingers.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (fingers.size === 2) apart = spread(); }, true);
+  $('#view').addEventListener('pointermove', e => { if (!fingers.has(e.pointerId)) return; fingers.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (fingers.size !== 2 || !canMove()) return; const d = spread(); zoom(aim, pos[aim].z * d / apart); apart = d; }, true);
+  for (const type of ['pointerup', 'pointercancel']) addEventListener(type, e => { if (fingers.delete(e.pointerId) && fingers.size === 1) moved(); });
+  draggable($('#crop'), () => { if (!canMove()) return null; const i = aim, b = $('#view').getBoundingClientRect(); return (dx, dy) => { if (aim === i && canMove() && fingers.size < 2) move(i, dx / b.width, dy / b.height); }; }); // the window follows the finger
+  $('#crop').addEventListener('keydown', e => { const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (!d || !canMove()) return; e.preventDefault(); move(aim, d[0] * .03, d[1] * .03); moved(); });
+  draggable($('#strip'), e => { // in the frame the picture itself follows the finger
+    const b = $('#strip').getBoundingClientRect(), k = frame.w / b.width, x = (e.clientX - b.left) * k, y = (e.clientY - b.top) * k, i = frame.slots.findIndex(s => x >= s.x && x <= s.x + s.w && y >= s.y && y <= s.y + s.h);
+    if (i < 0 || !shots[i] || finishing) return null;
+    if (!busy && sel !== i) choose(i);
+    const s = frame.slots[i]; return (dx, dy) => { const v = window32(s, pos[i].z); if (shots[i] && !finishing) move(i, -dx * k / s.w * v.w, -dy * k / s.h * v.h); };
+  });
+  const showStill = cv => { const st = $('#still'); st.width = cv.width; st.height = cv.height; st.getContext('2d').drawImage(cv, 0, 0); st.hidden = false; };
+  const choose = i => { sel = i; showStill(shots[i]); paint(-1); }; // a finished picture, back in the large view to move, zoom or take again
+  const paint = now => {
+    const full = shots.every(Boolean);
+    $('#strip').style.setProperty('--ar', frame.w / frame.h);
+    strip(); fitView(now >= 0 ? now : sel >= 0 ? sel : shots.findIndex(s => !s));
+    $$('.bt-slot').forEach((b, i) => { b.disabled = busy || !shots[i]; b.classList.toggle('now', i === (now >= 0 ? now : sel)); });
+    $('#go').hidden = busy ? !answer : full; $('#redo').hidden = !answer && (busy || sel < 0); $('#cancel').disabled = busy && !answer; $('#reframe').hidden = busy || shots.some(Boolean); $('#finish').hidden = busy || !full;
+    $('#go').textContent = answer ? 'Lanjut' : shots.some(Boolean) ? 'Lanjut foto' : 'Mulai foto';
+    $('#tip').textContent = answer ? `Foto ${now + 1} dari ${shots.length}. Geser atau zoom kalau belum pas.` : busy ? `Foto ${now + 1} dari ${shots.length}` : sel >= 0 ? `Foto ${sel + 1}. Geser, zoom, atau ulang. Ketuk foto lain di frame untuk mengaturnya.` : shots.some(Boolean) ? 'Ketuk foto di frame untuk mengaturnya, atau lanjut.' : `${shots.length} foto, hitungan 3 detik tiap foto. Lihat ke kamera.`;
+  };
+  async function toShoot(f, left, draft) {
+    frame = f; busy = timeUp = quit = false; sel = -1; answer = null; until = Date.now() + left;
+    blobs = f.slots.map((_, i) => draft?.frame === f.id && draft.shots[i] || null);
+    clips = f.slots.map((_, i) => blobs[i] && draft.clips[i] || null); pos = f.slots.map((_, i) => blobs[i] && draft.pos?.[i] || { x: .5, y: .5, z: 1 });
+    shots = await Promise.all(blobs.map(b => b && toCanvas(b).catch(() => null)));
+    $$('.bt-slot').forEach(b => b.remove());
+    $('#strip').insertAdjacentHTML('beforeend', f.slots.map((s, i) => `<button type="button" class="bt-slot" data-i="${i}" aria-label="Atur foto ${i + 1}" style="left:${s.x / f.w * 100}%;top:${s.y / f.h * 100}%;width:${s.w / f.w * 100}%;height:${s.h / f.h * 100}%"><span>Ulang</span></button>`).join(''));
+    live.classList.toggle('mirror', mirrored()); $('#still').hidden = true; $('#count').textContent = '';
+    show('shoot'); if (shots.every(Boolean)) choose(shots.length - 1); else paint(-1);
+    startClock('Waktu foto', until - Date.now(), () => { timeUp = true; if (answer) answer(false); else if (!busy) finish(); }); // a countdown that is already running may still take its picture
+    if (stream && live.videoWidth) $('#shot-off').hidden = true; else openCam('shot', live, $('#shot-off'));
+  }
+  addEventListener('resize', () => { if (screen === 'shoot') fitView(aim); });
+
+  /* live photo: every picture also gets a 5 second clip, the 3 seconds of counting down and 2 after it. The clips are then played inside the
+     frame and recorded as one video (renderLive). MP4/H.264 where the browser can write it, because iPhones cannot save WebM. */
+  const LIVE_MS = 5000;
+  // baseline profile first: the simplest to encode, three times as fast as high on a laptop without a video chip
+  const VIDEO = ['video/mp4;codecs=avc1.42E028', 'video/mp4;codecs=avc1.4D0028', 'video/mp4;codecs=avc1.640028', 'video/mp4;codecs=avc1', 'video/webm;codecs=vp8', 'video/webm'].find(t => window.MediaRecorder?.isTypeSupported(t));
+  // records a canvas that `paintIt` keeps drawing; stop() gives the Blob
+  const record = (cv, paintIt, bits) => {
+    let on = true; const parts = [], track = cv.captureStream(30);
+    const rec = new MediaRecorder(track, { mimeType: VIDEO, videoBitsPerSecond: bits });
+    rec.ondataavailable = e => { if (e.data.size) parts.push(e.data); };
+    const loop = () => { if (on) { paintIt(); requestAnimationFrame(loop); } };
+    loop(); rec.start();
+    return () => new Promise((ok, no) => { rec.onstop = () => { on = false; track.getTracks().forEach(t => t.stop()); const b = new Blob(parts, { type: VIDEO.split(';')[0] }); b.size ? ok(b) : no(new Error('empty clip')); }; rec.onerror = no; rec.stop(); });
+  };
+  const even = n => Math.round(n / 2) * 2; // H.264 wants even sizes
+  const startClip = () => {
+    if (!VIDEO || !live.videoWidth) return null;
+    try { const cv = document.createElement('canvas'), k = Math.min(1, 1280 / live.videoWidth); cv.width = even(live.videoWidth * k); cv.height = even(live.videoHeight * k); const c = cv.getContext('2d'); return record(cv, () => { if (stream) c.drawImage(live, 0, 0, cv.width, cv.height); }, 6_000_000); }
+    catch (e) { console.error(e); return null; }
+  };
+
+  const snap = async i => {
+    sel = -1; $('#still').hidden = true; paint(i);
+    const stopClip = startClip();
+    for (const n of [3, 2, 1]) { $('#count').textContent = n; beep(660); await wait(1000); if (!stream) break; }
+    $('#count').textContent = '';
+    if (!stream || !live.videoWidth) { stopClip?.().catch(() => {}); return false; } // camera pulled out halfway
+    const cv = document.createElement('canvas'); const vw = live.videoWidth, vh = live.videoHeight; cv.width = Math.round(Math.min(vw, vh * RAW)); cv.height = Math.round(cv.width / RAW); cv.getContext('2d').drawImage(live, -Math.round((vw - cv.width) / 2), -Math.round((vh - cv.height) / 2));
+    const fl = $('#flash'); fl.classList.remove('on'); void fl.offsetWidth; fl.classList.add('on'); beep(1320, .18);
+    shots[i] = cv; pos[i] = { x: .5, y: .5, z: 1 };
+    showStill(cv); paint(i);
+    const shown = wait(LIVE_MS - 3000); clips[i] = null;
+    try { blobs[i] = await jpeg(cv, .92); await saveDraft(); } catch { toast('Foto belum tersimpan di perangkat, jangan tutup halaman ini'); }
+    await shown;
+    try { clips[i] = await stopClip?.() ?? null; await saveDraft(); } catch (e) { console.error(e); } // without a clip the live version shows the still picture
+    return true;
+  };
+  // after every picture the guest decides: keep it and go on, or take it again. The clock keeps running; when it ends, the picture is kept.
+  const ask = async i => {
+    const again = await new Promise(ok => { answer = ok; paint(i); $('#go').focus({ preventScroll: true }); if (timeUp) ok(false); });
+    answer = null; return again && !timeUp;
+  };
+  const shoot = async list => {
+    if (busy || !stream || timeUp) return;
+    busy = true;
+    try {
+      for (const i of list) {
+        let ok; do ok = await snap(i); while (ok && await ask(i));
+        if (!ok || timeUp || quit) break;
+      }
+    } finally { busy = false; answer = null; $('#count').textContent = ''; $('#still').hidden = true; }
+    if (quit) return; if (timeUp) finish(); else if (shots.every(Boolean)) choose(list.at(-1)); else paint(-1);
+  };
+  $('#go').addEventListener('click', () => { if (answer) answer(false); else shoot(shots.map((s, i) => s ? -1 : i).filter(i => i >= 0)); });
+  $('#redo').addEventListener('click', () => { if (answer) answer(true); else if (sel >= 0) shoot([sel]); });
+  $('#strip').addEventListener('click', e => { const b = e.target.closest('.bt-slot'); if (!b || b.disabled || performance.now() - dragged < 300) return; if (e.target.closest('span')) shoot([+b.dataset.i]); else choose(+b.dataset.i); });
+
+  /* 4 · put it together, hand it to the upload queue */
+  // out of time with slots left: the pictures there are fill them
+  const filled = (f, pics, pos = []) => { const have = pics.map((p, i) => p ? i : -1).filter(i => i >= 0), from = f.slots.map((_, i) => pics[i] ? i : have[i % have.length]); return { pics: from.map(i => pics[i]), pos: from.map(i => pos[i]) }; };
+  const compose = async (f, g, pics, files, vids, pos) => {
+    const all = filled(f, pics, pos), cv = draw(document.createElement('canvas'), f, g, all.pics, { pos: all.pos }), strip = await printSize(await jpeg(cv, .93), f);
+    const small = document.createElement('canvas'); small.width = 480; small.height = Math.round(480 * f.h / f.w); const c = small.getContext('2d'); c.imageSmoothingQuality = 'high'; c.drawImage(cv, 0, 0, small.width, small.height);
+    const items = [{ file: 'thumb.jpg', blob: await jpeg(small, .82) }, { file: 'strip.jpg', blob: strip }, ...files.map((blob, i) => blob && { file: `foto-${i + 1}.jpg`, blob }).filter(Boolean)];
+    await tx(['drafts', 'queue', 'lives'], 'readwrite', t => {
+      items.forEach(x => t.objectStore('queue').add({ sid: g.id, no: g.no, name: g.name, ...x }));
+      t.objectStore('lives').put({ id: g.id, no: g.no, name: g.name, frame: f.id, clips: vids, shots: files, pos });
+      t.objectStore('drafts').delete(g.id);
+    });
+    return strip;
+  };
+  /* Encoding at full speed while up to 8 clips play is too much for a modest laptop. So the clips play slowed down (RATE), every video frame is drawn and
+     encoded with its own place in time, and the result is a smooth 30 fps. Needs WebCodecs (Chrome, Edge, Safari); elsewhere it is recorded as it plays. */
+  const RATE = .35; let slowOk = !!window.VideoEncoder, stalls = 0;
+  const slowConfig = async (width, height, framerate) => {
+    if (!slowOk) return null;
+    try {
+      if (!window.Mp4Muxer) await new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'vendor/mp4-muxer.js?v=5.2.2'; s.onload = ok; s.onerror = () => { s.remove(); no(new Error('mp4-muxer')); }; document.head.append(s); });
+      // in software where possible: fast enough at this pace, and some video chips stall on these tall sizes
+      for (const hardwareAcceleration of ['prefer-software', 'no-preference']) for (const codec of ['avc1.42E028', 'avc1.4D0028', 'avc1.640028']) { const c = { codec, width, height, bitrate: 7_000_000, framerate, hardwareAcceleration }; if ((await VideoEncoder.isConfigSupported(c)).supported) return c; }
+    } catch (e) { console.error(e); }
+    return null;
+  };
+  // rate: how fast the clips play meanwhile; 0 = nothing plays, go as fast as the machine can
+  const encodeSlow = async (cv, paintAt, config, ms, rate, keyEvery) => {
+    const { Muxer, ArrayBufferTarget } = Mp4Muxer, target = new ArrayBufferTarget(), mux = new Muxer({ target, video: { codec: 'avc', width: config.width, height: config.height }, fastStart: 'in-memory' });
+    let bad = null, last = performance.now(); const enc = new VideoEncoder({ output: (chunk, meta) => { last = performance.now(); mux.addVideoChunk(chunk, meta); }, error: e => { bad = e; } });
+    // frames go to the encoder through ordinary memory: handed over from the graphics chip, the first video after opening the page got stuck
+    const copy = document.createElement('canvas'), cc = copy.getContext('2d', { willReadFrequently: true }); copy.width = config.width; copy.height = config.height;
+    try {
+      enc.configure(config);
+      const t0 = performance.now(), FPS = config.framerate, total = Math.round(ms / 1000 * FPS);
+      for (let i = 0, key = -99; i < total;) {
+        paintAt(i / FPS);
+        cc.drawImage(cv, 0, 0); const vf = new VideoFrame(cc.getImageData(0, 0, copy.width, copy.height).data, { format: 'RGBX', codedWidth: copy.width, codedHeight: copy.height, timestamp: Math.round(i * 1e6 / FPS), duration: Math.round(1e6 / FPS) }), keyFrame = i - key >= keyEvery; if (keyFrame) key = i;
+        enc.encode(vf, { keyFrame }); vf.close();
+        const next = i + 1, sent = performance.now();
+        // an encoder may hold on to several frames until it gets more, so the wait for a shorter queue has an end
+        do await new Promise(requestAnimationFrame); while (!bad && ((rate && (performance.now() - t0) * rate < next * 1000 / FPS) || (enc.encodeQueueSize > 20 && performance.now() - sent < 400)));
+        if (enc.encodeQueueSize > 3 && performance.now() - last > 4000) bad = new Error('encoder stuck');
+        if (bad) throw bad;
+        i = Math.max(next, Math.floor((performance.now() - t0) * rate * FPS / 1000)); // too slow even so: skip, the clips do not wait
+      }
+      await Promise.race([enc.flush(), wait(30_000).then(() => { throw new Error('encoder stuck'); })]); if (bad) throw bad; mux.finalize();
+      return new Blob([target.buffer], { type: 'video/mp4' });
+    } catch (e) { slowOk = ++stalls < 2; throw e; } // an encoder sometimes stalls: once more, and after that it is recorded as it plays
+    finally { if (enc.state !== 'closed') enc.close(); }
+  };
+  // the pictures without the frame, one after the other, as one short video that loops like a GIF
+  const SLIDE_MS = 800;
+  const renderSlides = async job => {
+    const pics = await Promise.all(job.shots.filter(Boolean).map(toCanvas)), cv = document.createElement('canvas'), c = cv.getContext('2d'); cv.height = even(Math.min(1024, pics[0].height)); cv.width = even(cv.height * RAW);
+    c.imageSmoothingQuality = 'high'; const paintAt = t => c.drawImage(pics[Math.min(pics.length - 1, Math.floor((t * 1000 + 1) / SLIDE_MS))], 0, 0, cv.width, cv.height), ms = pics.length * SLIDE_MS;
+    paintAt(0); const config = await slowConfig(cv.width, cv.height, 10); if (config) return encodeSlow(cv, paintAt, config, ms, 0, SLIDE_MS / 100);
+    const t0 = performance.now(), stop = record(cv, () => paintAt((performance.now() - t0) / 1000), 7_000_000); await wait(ms); return stop();
+  };
+  const renderLive = async job => {
+    const f = FRAMES.find(x => x.id === job.frame), vids = [], urls = [], pen = document.createElement('div');
+    pen.className = 'bt-pen'; document.body.append(pen); // off-screen videos do not play everywhere, so they sit in a 1px corner
+    try {
+      const pics = await Promise.all(f.slots.map(async (_, i) => {
+        if (!job.clips[i]) return job.shots[i] ? toCanvas(job.shots[i]) : null;
+        const v = document.createElement('video'); v.muted = v.playsInline = true; v.src = URL.createObjectURL(job.clips[i]); urls.push(v.src); pen.append(v); vids.push(v);
+        await Promise.race([new Promise((ok, no) => { v.onloadeddata = ok; v.onerror = () => no(new Error('clip')); }), wait(8000).then(() => { throw new Error('clip timeout'); })]);
+        return v;
+      }));
+      // these widths give even heights for every frame (2:3, 3:2 and 1:3), and a size an ordinary laptop can draw and encode at full speed
+      const cv = document.createElement('canvas'), { pics: slots, pos } = filled(f, pics, job.pos), width = f.w > f.h ? 1200 : f.h > 2 * f.w ? 560 : 800, paintAt = t => draw(cv, f, job, slots, { width, t, pos });
+      paintAt(0); const config = await slowConfig(cv.width, cv.height, 30);
+      if (config) vids.forEach(v => { v.playbackRate = RATE; });
+      await Promise.all(vids.map(v => v.play()));
+      if (config) return await encodeSlow(cv, paintAt, config, LIVE_MS, RATE, 60);
+      const t0 = performance.now(), stop = record(cv, () => paintAt((performance.now() - t0) / 1000), 7_000_000);
+      await wait(LIVE_MS);
+      return await stop();
+    } finally { vids.forEach(v => { v.pause(); v.removeAttribute('src'); }); urls.forEach(u => URL.revokeObjectURL(u)); pen.remove(); }
+  };
+  // one at a time, between sessions: it takes about 15 seconds of a busy machine
+  let making = false, wentAway = false; const failed = new Map();
+  async function makeLives() {
+    if (making) return;
+    making = true;
+    try {
+      for (;;) {
+        const job = (await all('lives')).find(j => (failed.get(j.id) || 0) < 3);
+        if (!job || document.hidden || (screen !== 'done' && screen !== 'scan')) break;
+        const name = job.slides || !job.shots.some(Boolean) ? 'live' : 'slide'; let blob = null; wentAway = false; // first the slideshow, then the frame
+        try { if (name === 'slide') blob = await renderSlides(job); else if (job.clips.some(Boolean)) blob = await renderLive(job); } catch (e) { if (wentAway) continue; console.error(e); if (name === 'slide' && failed.get(job.id) === 1) { failed.delete(job.id); await tx(['lives'], 'readwrite', t => { t.objectStore('lives').put({ ...job, slides: true }); }); continue; } // no slideshow then, but still the live version
+          failed.set(job.id, (failed.get(job.id) || 0) + 1); await wait(1000); continue; }
+        if (wentAway) continue; // another tab was in front (the QR was clicked): the browser stopped drawing, so make it again
+        await tx(['queue', 'lives'], 'readwrite', t => { if (blob) t.objectStore('queue').add({ sid: job.id, no: job.no, name: job.name, file: `${name}.${blob.type.split('/')[1]}`, blob }); if (name === 'slide') t.objectStore('lives').put({ ...job, slides: true }); else t.objectStore('lives').delete(job.id); });
+        if (blob && name === 'live' && screen === 'done' && ses?.id === job.id) { const v = $('#result-live'); URL.revokeObjectURL(v.src); v.src = URL.createObjectURL(blob); v.style.setProperty('--ar', frame.w / frame.h); v.hidden = false; $('#result').hidden = true; v.play().catch(() => {}); }
+        pump();
+      }
+    } catch (e) { console.error(e); } finally { making = false; }
+  }
+  // sessions this device never finished (browser closed halfway): their pictures are still uploaded once the time is over
+  const sweep = async () => {
+    for (const d of await all('drafts')) {
+      if (d.id === ses?.id || Date.now() < d.until + 15_000) continue;
+      const f = FRAMES.find(x => x.id === d.frame), pics = f && await Promise.all(d.shots.map(b => b && toCanvas(b).catch(() => null)));
+      if (pics?.some(Boolean)) await compose(f, d, pics, d.shots, d.clips, d.pos); else await tx(['drafts'], 'readwrite', t => { t.objectStore('drafts').delete(d.id); });
+    }
+  };
+  // cancelled: the pictures are dropped and the pass gets its session back
+  $('#cancel').addEventListener('click', () => $('#quit').showModal());
+  $('#quit-no').addEventListener('click', () => $('#quit').close());
+  $('#quit-yes').addEventListener('click', async () => {
+    if (choosing || finishing || (screen !== 'frame' && screen !== 'shoot')) return;
+    const id = ses.id; clearInterval(clockT); quit = true; answer?.(false);
+    await tx(['drafts'], 'readwrite', t => { t.objectStore('drafts').delete(id); }).catch(() => {});
+    call('done', { body: { id, empty: true } }).catch(() => {}); // no connection: scanning the pass again continues this session
+    toScan(); scanSay('idle', 'Sesi dibatalkan');
+  });
+  let finishing = false, resultUrl = '', closeT;
+  async function finish() {
+    if (finishing || screen !== 'shoot') return;
+    finishing = true; clearInterval(clockT); $('#finish').disabled = $('#go').disabled = true; $$('.bt-slot').forEach(b => { b.disabled = true; });
+    const g = ses, empty = !shots.some(Boolean);
+    call('done', { body: { id: g.id, empty } }).catch(() => {});
+    try {
+      if (empty) { toScan(); seenEmpty(); return; }
+      $('#tip').textContent = 'Menyusun fotomu…';
+      const strip = await compose(frame, g, shots, blobs, clips, pos);
+      stopCam(); $('#clock').hidden = true;
+      URL.revokeObjectURL(resultUrl); resultUrl = URL.createObjectURL(strip);
+      const img = $('#result'); img.src = resultUrl; img.hidden = false; $('#result-live').hidden = true; img.style.setProperty('--ar', frame.w / frame.h);
+      const link = `${location.origin}/galeri#${g.id}`, qr = qrcode(0, 'M'); $('#qr').href = link; qr.addData(link); qr.make(); $('#qr').innerHTML = qr.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
+      $('#up').textContent = 'Mengupload fotomu…';
+      show('done'); pump(); makeLives();
+      let s = 60; clearInterval(closeT);
+      const tick = () => { $('#close').textContent = `Selesai (${s})`; if (s-- <= 0) closeDone(); };
+      closeT = setInterval(tick, 1000); tick();
+    } catch (e) { console.error(e); $('#tip').textContent = 'Fotonya gagal disusun. Tekan Selesai untuk coba lagi.'; $('#finish').hidden = false; $('#go').hidden = true; }
+    finally { finishing = false; $('#finish').disabled = $('#go').disabled = false; }
+  }
+  const seenEmpty = () => scanSay('already', 'Waktu habis sebelum ada foto', 'Sesimu belum terpakai. Scan lagi kalau sudah siap.');
+  const closeDone = () => { clearInterval(closeT); if (screen === 'done') toScan(); };
+  $('#finish').addEventListener('click', finish); $('#close').addEventListener('click', closeDone);
+
+  /* upload queue */
+  let pumping = false, pumpT, problem = '';
+  async function pump() {
+    if (pumping || !store.get('token')) return;
+    pumping = true; clearTimeout(pumpT); problem = '';
+    const skip = new Set();
+    try {
+      await ready; await sweep();
+      for (;;) {
+        const left = await all('queue'); tell(left);
+        const x = left.find(i => !skip.has(i.key)); if (!x) break;
+        try { await call(`upload?id=${x.sid}&file=${x.file}`, { method: 'PUT', raw: x.blob }); await tx(['queue'], 'readwrite', t => { t.objectStore('queue').delete(x.key); }); }
+        catch (e) { problem = e.status ? e.message : 'Internet terputus'; if ([400, 404, 413].includes(e.status)) skip.add(x.key); else break; } // one bad file does not hold up the rest
+      }
+    } catch (e) { console.error(e); }
+    finally { pumping = false; const left = await all('queue').catch(() => []); tell(left); pumpT = setTimeout(pump, left.length ? 15_000 : 60_000); }
+  }
+  const tell = async left => {
+    const todo = (await all('lives').catch(() => [])).filter(j => (failed.get(j.id) || 0) < 3);
+    if (screen === 'done' && ses) {
+      const mine = left.filter(x => x.sid === ses.id).length;
+      $('#up').textContent = mine && problem ? 'Fotomu aman di sini dan diupload otomatis begitu tersambung. Scan QR-nya sekarang, buka lagi nanti.' : mine ? `Mengupload fotomu, ${mine} file lagi…` : todo.some(j => j.id === ses.id) ? 'Foto sudah siap. Versi live sedang dibuat…' : 'Foto dan versi live sudah siap di HP kamu.';
+    }
+    const n = left.length; $('#open-set').textContent = n && problem ? `Pengaturan · ${n} belum terupload` : 'Pengaturan';
+    if ($('#set').open) queueText(n);
+  };
+  addEventListener('online', pump);
+
+  /* settings */
+  const queueText = n => { $('#queue').textContent = n ? `${n} file menunggu upload${problem ? ` (${problem})` : ''}. Dicoba lagi otomatis.` : 'Semua foto di perangkat ini sudah terupload.'; $('#retry').hidden = $('#save').hidden = !n; };
+  const openTest = async () => {
+    const v = $('#v-test'); $('#test-k').textContent = ''; v.classList.toggle('mirror', mirrored());
+    if (await openCam('shot', v)) $('#test-k').textContent = `${v.videoWidth} × ${v.videoHeight}`;
+  };
+  $('#open-set').addEventListener('click', async () => {
+    $('#set').showModal(); $('#mirror').checked = mirrored(); $('#sessions').innerHTML = ''; $('#staff').hidden = false; $('#staff-err').textContent = '';
+    openTest(); queueText((await all('queue').catch(() => [])).length);
+  });
+  $('#set-x').addEventListener('click', () => $('#set').close());
+  $('#set').addEventListener('close', () => { staffKey = ''; $('#skey').value = ''; $('#sessions').innerHTML = ''; if (screen === 'scan') toScan(); });
+  $('#mirror').addEventListener('change', e => { store.set('mirror', e.target.checked ? '1' : '0'); $('#v-test').classList.toggle('mirror', e.target.checked); });
+  $('#retry').addEventListener('click', pump);
+  $('#save').addEventListener('click', async () => {
+    for (const x of await all('queue')) { const a = document.createElement('a'); a.href = URL.createObjectURL(x.blob); a.download = `${no3(x.no)}_${x.name.replace(/[^\p{L}\p{N}]+/gu, '_')}_${x.file}`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60_000); await wait(400); }
+  });
+  // giving a pass another session asks for the key every time the window is opened: guests stand at this screen
+  let staffKey = '';
+  const listSessions = ({ sessions }) => {
+    $('#staff').hidden = true; $('#staff-err').textContent = '';
+    $('#sessions').innerHTML = sessions.map(s => `<li class="arow"><span class="arow-i"><div class="arow-n">${esc(s.name)}</div><div class="arow-m">No. ${no3(s.no)} · ${new Date(s.at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta' })} · ${s.phase === 'over' ? s.files.length ? `${s.files.length} file` : 'tidak ada foto' : 'sedang berjalan'}</div></span>${s.files.length ? `<button type="button" class="pill" data-id="${s.id}" data-del="${esc(s.name)}" aria-label="Hapus foto ${esc(s.name)}">Hapus foto</button>` : ''}${s.used ? `<button type="button" class="pill" data-id="${s.id}" aria-label="Beri ${esc(s.name)} sesi lagi">Beri sesi lagi</button>` : ''}</li>`).join('') || '<li class="mg-empty">Belum ada sesi.</li>';
+  };
+  const staffCall = async opt => { try { listSessions(await call('sessions', { ...opt, auth: 'Bearer ' + staffKey })); } catch (e) { $('#staff-err').textContent = e.status ? e.message : 'Gagal terhubung, coba lagi'; } };
+  $('#staff').addEventListener('submit', e => { e.preventDefault(); staffKey = $('#skey').value.trim(); $('#skey').value = ''; staffCall({ method: 'GET' }); });
+  $('#sessions').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || (b.dataset.del && !confirm(`Hapus semua foto ${b.dataset.del} dari galeri? Tidak bisa dikembalikan.`))) return; b.disabled = true; staffCall({ method: b.dataset.del ? 'DELETE' : 'POST', body: { id: b.dataset.id } }); });
+
+  /* sound: a short beep; browsers allow it after the first tap on the page */
+  let ac; addEventListener('pointerdown', () => { try { ac ??= new AudioContext(); ac.resume(); } catch {} });
+  function beep(hz, len = .09) { if (ac?.state !== 'running') return; const o = ac.createOscillator(), g = ac.createGain(); o.type = 'square'; o.frequency.value = hz; g.gain.setValueAtTime(.06, ac.currentTime); g.gain.exponentialRampToValueAtTime(.001, ac.currentTime + len); o.connect(g).connect(ac.destination); o.start(); o.stop(ac.currentTime + len); }
+
+  /* start */
+  $('#login').addEventListener('submit', async e => {
+    e.preventDefault(); const k = $('#key').value.trim(); if (!k) { $('#login-err').textContent = 'Isi kuncinya dulu'; return; }
+    $('#login-err').textContent = '';
+    try { store.set('token', (await call('login', { auth: 'Bearer ' + k })).token); $('#key').value = ''; toScan(); }
+    catch (x) { $('#login-err').textContent = x.status ? x.message : 'Gagal terhubung, coba lagi'; }
+  });
+  addEventListener('beforeunload', e => { if (screen === 'shoot' || screen === 'frame') e.preventDefault(); });
+  ready.then(async () => {
+    stayAwake();
+    if (!store.get('token')) try { store.set('token', (await call('login', { auth: 'Bearer -' })).token); } catch { return show('login'); } // only the local dev server lets anyone in
+    toScan();
+  });
+})();

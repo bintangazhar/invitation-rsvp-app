@@ -3,13 +3,14 @@
 //   GET    /api/admin/rsvp        every RSVP, with phone numbers
 //   DELETE /api/admin/rsvp        body { id } removes one RSVP and fixes the public count/list
 //   PUT    /api/admin/config      body { venue, htm, start, deadline, dresscode, outfit, needProof } sets venue, ticket price (rupiah), start (WIB, "YYYY-MM-DDTHH:mm"), the RSVP deadline that is shown ("YYYY-MM-DD", '' = none; new RSVPs stay possible), dresscode, outfit chips, and whether a new RSVP must come with proof of payment
+//   PUT    /api/admin/grant       body { id, on } gives (or takes back) a day pass without proof of payment, see proof.js
 //   PUT    /api/admin/preview     link preview (title, description, image), see preview.js
 //   GET    /api/admin/proof       ?id= one proof of payment (JPEG); DELETE removes one that is not a payment, see proof.js
 //   PUT    /api/admin/qris        QRIS picture, see qris.js
 //   PUT    /api/admin/rundown     event rundown, see rundown.js
 //   *      /api/admin/checkin     door check-in, see checkin.js
 import { checkinLog, checkinRoute } from './checkin.js';
-import { dropProof, getProof, isLocked, rejectProof } from './proof.js';
+import { dropProof, getProof, grantPass, isLocked, rejectProof } from './proof.js';
 import { defaultTexts, putPreview, readPreview } from './preview.js';
 import { putQris, readQris } from './qris.js';
 import { putRundown, readRundown } from './rundown.js';
@@ -24,6 +25,9 @@ const MAX_HTM = 10_000_000;
 // the part of a record key that identifies a guest: 'rsvp:' + nameKey(name)
 export const nameKey = name => name.toLowerCase().replace(/\|/g, ' ');
 
+// the organiser: always pass No. 001 (nobody else is given 001) and a day pass that is never locked for lack of proof of payment
+export const isOwner = name => nameKey(String(name ?? '')) === 'bintang azhar';
+
 // phone numbers compare by digits only, and +62 812… / 62812… / 0812… are the same number. Too short = not a real number.
 export function normPhone(p) {
   let d = String(p ?? '').replace(/\D/g, '');
@@ -31,6 +35,9 @@ export function normPhone(p) {
   else if (d.startsWith('8')) d = '0' + d;
   return d.length >= 8 ? d : '';
 }
+
+// On the local dev server (npm run dev) no key is needed. Vite fills this in while building, so in a deployed Worker it is the constant false.
+export const DEV = import.meta.env.DEV;
 
 const sha256 = async s => new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)));
 
@@ -44,7 +51,8 @@ async function sameKey(given, key) {
 }
 
 // 'admin' can do everything; 'door' (optional secret DOOR_KEY) can only check guests in and is not shown phone numbers
-async function getRole(request, env) {
+export async function getRole(request, env) {
+  if (DEV) return 'admin';
   const m = /^Bearer (.+)$/.exec(request.headers.get('authorization') || '');
   if (!m) return null;
   if (await sameKey(m[1], env.ADMIN_KEY)) return 'admin';
@@ -80,7 +88,7 @@ export async function getConfig(request, env) {
 
 export async function adminRoute(request, env, ctx, path) {
   if (!env.RSVP) return json({ error: 'KV belum di-bind' }, 500);
-  if (!env.ADMIN_KEY) return json({ error: 'ADMIN_KEY belum dipasang' }, 503);
+  if (!env.ADMIN_KEY && !DEV) return json({ error: 'ADMIN_KEY belum dipasang' }, 503);
   const role = await getRole(request, env);
   if (!role) return json({ error: 'Kunci salah' }, 401);
 
@@ -118,6 +126,7 @@ export async function adminRoute(request, env, ctx, path) {
 
   if (path === '/api/admin/proof' && request.method === 'GET') return getProof(request, env);
   if (path === '/api/admin/proof' && request.method === 'DELETE') return rejectProof(request, env);
+  if (path === '/api/admin/grant' && request.method === 'PUT') return grantPass(request, env);
   if (path === '/api/admin/preview' && request.method === 'PUT') return putPreview(request, env);
   if (path === '/api/admin/qris' && request.method === 'PUT') return putQris(request, env);
   if (path === '/api/admin/rundown' && request.method === 'PUT') return putRundown(request, env);

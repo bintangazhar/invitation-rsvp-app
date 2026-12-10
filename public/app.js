@@ -278,7 +278,7 @@
     $('.js-no').textContent = 'No. ' + passNo(r);
     $('.js-guests').textContent = guestStr(r);
     $('.js-code').textContent = `IKB-${passNo(r)} · ${when.short}`;
-    $('#qr-name').textContent = r.name; $('#qr-no').textContent = `No. ${passNo(r)} · Tamu ${guestStr(r)}`;
+    $('#qr-name').textContent = r.name; $('#qr-no').textContent = `No. ${passNo(r)}`;
     paintQR(r);
   };
   /* the QR on the pass is small, so a tap on the pass shows it full size */
@@ -759,7 +759,7 @@
     $('#mg-count').textContent = `${guests.length} RSVP`;
     pbAllLabel(guests.filter(g => g.proof).length);
     $('#mg-list').innerHTML = guests.length ? guests.map(g =>
-      `<li class="arow"><span class="gr-av">${esc(initials(g.name))}</span><span class="arow-i"><div class="arow-n">${esc(g.name)}</div><div class="arow-m">No. ${esc(passNo(g))} · ${esc(guestNote(g))}${g.phone ? ' · ' + esc(g.phone) : ''}${entered[g.id] ? ' · masuk ' + clock(entered[g.id]) : ''}${g.proof && g.review ? ' · bukti perlu dicek' : ''}</div>${!g.proof && adHtm ? '<span class="arow-s">Belum bayar</span>' : ''}${g.proof ? `<button type="button" class="arow-p" data-id="${esc(g.id)}" data-proof="${esc(g.proof)}" data-name="${esc(g.name)}" aria-label="Lihat bukti bayar ${esc(g.name)}">Lihat bukti bayar</button>` : ''}</span><button class="arow-x" data-id="${esc(g.id)}" data-name="${esc(g.name)}" aria-label="Hapus RSVP ${esc(g.name)}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v5M14 11v5"/></svg></button></li>`).join('')
+      `<li class="arow"><span class="gr-av">${esc(initials(g.name))}</span><span class="arow-i"><div class="arow-n">${esc(g.name)}</div><div class="arow-m">No. ${esc(passNo(g))} · ${esc(guestNote(g))}${g.phone ? ' · ' + esc(g.phone) : ''}${entered[g.id] ? ' · masuk ' + clock(entered[g.id]) : ''}${g.proof && g.review ? ' · bukti perlu dicek' : ''}</div>${!g.proof && adHtm ? `<span class="arow-s">${g.granted ? 'Day pass dikasih' : 'Belum bayar'}</span>` : ''}${g.proof ? `<button type="button" class="arow-p" data-id="${esc(g.id)}" data-proof="${esc(g.proof)}" data-name="${esc(g.name)}" aria-label="Lihat bukti bayar ${esc(g.name)}">Lihat bukti bayar</button>` : ''}</span>${!g.proof && (g.locked || g.granted) ? `<button type="button" class="arow-g" data-id="${esc(g.id)}" data-name="${esc(g.name)}" aria-pressed="${!!g.granted}" aria-label="${g.granted ? 'Cabut day pass' : 'Kasih day pass'} ${esc(g.name)}" title="${g.granted ? 'Cabut day pass' : 'Kasih day pass'}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-2a2 2 0 0 0 0-4z"/><path d="M13 6v2M13 11v2M13 16v2"/></svg></button>` : ''}<button class="arow-x" data-id="${esc(g.id)}" data-name="${esc(g.name)}" aria-label="Hapus RSVP ${esc(g.name)}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v5M14 11v5"/></svg></button></li>`).join('')
       : '<li class="mg-empty">Belum ada RSVP.</li>';
   };
   const adLoad = async () => {
@@ -979,6 +979,16 @@
       pbGuest = { ...b.dataset }; $('#pb-no').hidden = false; pbUrl = URL.createObjectURL(file); pbImg.src = pbUrl; pbImg.hidden = false; $('#pb-note').textContent = 'Bukti bayar';
     } catch (x) { $('#pb-note').textContent = x.message || 'Gagal memuat bukti bayar'; }
   });
+  $('#mg-list').addEventListener('click', async e => { // give or take back a day pass without proof of payment
+    const b = e.target.closest('.arow-g'); if (!b) return;
+    const on = b.getAttribute('aria-pressed') !== 'true';
+    if (!on && !confirm(`Cabut day pass ${b.dataset.name}? Day pass-nya terkunci lagi sampai bukti bayar di-upload.`)) return;
+    b.disabled = true;
+    try {
+      const { granted, locked } = await api('/api/admin/grant', 'PUT', { id: b.dataset.id, on });
+      guests = guests.map(x => x.id === b.dataset.id ? { ...x, granted, locked } : x); adList(); toast(granted ? 'Day pass dikasih' : 'Day pass dicabut'); // not fetched again: KV may still give the old list
+    } catch (x) { b.disabled = false; toast(x.message || 'Gagal, coba lagi'); }
+  });
   $('#mg-list').addEventListener('click', async e => {
     const b = e.target.closest('.arow-x'); if (!b) return;
     if (!confirm(`Hapus RSVP ${b.dataset.name}? Ini tidak bisa dibatalkan.`)) return;
@@ -1030,7 +1040,10 @@
   };
   const undoCheckIn = async id => {
     const g = guests.find(x => x.id === id);
-    if (!g || !confirm(`Batalkan check-in ${g.name}?`)) return;
+    if (!g) return;
+    const sure = confirm(`Batalkan check-in ${g.name}?`);
+    ciVideo.play().catch(() => {}); // the camera picture stops behind a native dialog on a phone
+    if (!sure) return;
     try { entered = (await api('/api/admin/checkin', 'DELETE', { id })).checkins; ciResult('idle', 'Check-in dibatalkan', g.name); ciRender(); }
     catch (x) { if (!ciExpired(x)) toast('Gagal membatalkan, coba lagi'); }
   };
@@ -1090,8 +1103,13 @@
     if (run !== camRun) return;
     $('#ci-off').hidden = true; $('#ci-frame').hidden = false;
     navigator.wakeLock?.request('screen').then(l => { if (run !== camRun) l.release(); else wake = l; }).catch(() => {});
-    let errors = 0;
+    let errors = 0, lastT = -1, still = 0;
     while (run === camRun) {
+      // A phone freezes the picture after a native dialog (confirm), a system sheet or a call: the video is paused or its frames stop. Start it again,
+      // and when it still does not move after ~2.5 s (counted in turns of this loop, so the time a dialog blocked the page does not count) restart the camera.
+      if (ciVideo.paused && !ciVideo.ended) ciVideo.play().catch(() => {});
+      if (ciVideo.currentTime !== lastT) { lastT = ciVideo.currentTime; still = 0; }
+      else if (++still >= 20 && ciVideo.videoWidth && !document.hidden) { startCam(); return; }
       try { const text = ciVideo.videoWidth && await read(); errors = 0; if (text && run === camRun) onCode(text); }
       catch { if (++errors === 5) { try { read = await jsReader(); } catch { if (run === camRun) camFail('Pembaca QR gagal dimuat.'); } } } // some Androids ship a detector that does not work
       await new Promise(r => setTimeout(r, 120));
@@ -1120,6 +1138,8 @@
   const me = store.get('ikb-rsvp');
   if (me) fillPass(me);
   const hash = location.hash.slice(1);
+  const ownPage = h => { if (h === 'photobooth' || h === 'galeri') location.replace('/' + h); }; // these have a page of their own
+  ownPage(hash);
   if (hash === 'pass' && me) show('pass'); else if (hash === 'rsvp') show(me ? 'pass' : 'rsvp'); else if (hash === 'admin' || hash === 'checkin') show(hash);
-  addEventListener('hashchange', () => { const h = location.hash.slice(1); if ((h === 'admin' || h === 'checkin') && page !== h) show(h); });
+  addEventListener('hashchange', () => { const h = location.hash.slice(1); ownPage(h); if ((h === 'admin' || h === 'checkin') && page !== h) show(h); });
 })();

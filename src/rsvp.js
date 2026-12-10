@@ -1,6 +1,6 @@
 // /api/rsvp handlers. KV binding: RSVP (cloudflare.config.ts).
 // Admin access (phone numbers, delete) lives in admin.js.
-import { json, listAll, nameKey, normPhone, readConfig } from './admin.js';
+import { isOwner, json, listAll, nameKey, normPhone, readConfig } from './admin.js';
 import { checkinLog, findPass } from './checkin.js';
 import { checkLocked, dropProof, isLocked, MAX_BODY, readProof, saveProof, TOO_BIG } from './proof.js';
 import { checkProof } from './verify.js';
@@ -74,9 +74,9 @@ export async function postRsvp(request, env) {
   if (check?.error) return json({ error: check.error, badProof: true }, 400);
 
   // pass numbers: a new RSVP takes the smallest number nobody is using, so a deleted number is reused
-  // (and numbering restarts at 1 when everything was deleted).
+  // (and numbering restarts at 2 when everything was deleted). 001 is kept for the organiser (isOwner).
   const used = new Set(idx.nums);
-  let no = 1; while (used.has(no)) no += 1;
+  let no = isOwner(name) ? 1 : 2; while (used.has(no)) no += 1;
   idx.nums = [...idx.nums, no].sort((a, b) => a - b);
   idx.count = idx.nums.length;
   if (ph) idx.phones[ph] = 'rsvp:' + nameKey(name);

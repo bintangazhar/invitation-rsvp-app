@@ -8,6 +8,8 @@ public/styles.css      token warna terang/gelap, gaya Y2K, layout HP (di desktop
 public/app.js          tema, flip/swipe, hitung mundur, kirim RSVP, pass PNG 9:16 + QR, link Google Calendar
 public/assets/sky.jpg  latar langit (Pexels, bebas dipakai)
 public/vendor/qrcode.js  qrcode-generator (MIT), untuk QR check-in
+public/vendor/mp4-muxer.js  mp4-muxer (MIT), menulis video live photobooth
+public/assets/denim.webp    tekstur frame Denim, foto Second Breakfast di Unsplash (Unsplash License)
 public/vendor/jsqr.js  jsQR (Apache 2.0), pembaca QR untuk browser tanpa BarcodeDetector (iPhone, Firefox)
 src/index.js           Worker: /api/rsvp ke handler, sisanya file statis
 src/rsvp.js            GET jumlah & daftar terbaru, POST simpan RSVP, DELETE tamu membatalkan RSVP-nya
@@ -18,7 +20,10 @@ src/verify.js          cek gambar bukti bayar dengan Clef (Workers AI)
 src/qris.js            gambar QRIS yang bisa diganti dari admin
 src/rundown.js         rundown: simpan dari admin, tampilkan ke tamu yang sudah RSVP
 src/checkin.js         check-in: cocokkan QR dengan RSVP, catat siapa yang sudah masuk
-cloudflare.config.ts   nama Worker, binding KV (RSVP), aset, Durable Object CheckinLog
+src/booth.js           photobooth: sesi dan timer, upload ke R2, galeri
+public/photobooth.*    halaman photobooth (laptop/tablet); photobooth-frames.js menggambar frame-nya
+public/galeri.*        galeri photobooth: live 5 detik dan JPG
+cloudflare.config.ts   nama Worker, binding KV (RSVP), R2 (PHOTOS), aset, Durable Object CheckinLog dan PhotoBooth
 vite.config.ts         Vite + plugin Cloudflare, publicDir = public
 ```
 
@@ -96,7 +101,26 @@ unset K
 
 Nomor **dan** nama di QR harus cocok dengan RSVP. QR tidak ditandatangani, jadi orang yang tahu nama dan nomor pass tamu lain bisa membuat QR yang sama; yang masuk duluan yang tercatat. Menghapus RSVP juga menghapus check-in-nya.
 
-`cf dev` tidak membaca `.dev.vars`, jadi admin tidak bisa dites penuh di lokal dengan perintah itu.
+Di `npm run dev` admin, check-in, dan photobooth tidak butuh kunci (di form kunci, isi apa saja). Ini hanya berlaku di dev server: `DEV` di `src/admin.js` diisi Vite waktu build dan selalu `false` di hasil deploy.
+
+### Photobooth
+
+Buka `https://<domain>/#photobooth` di laptop atau tablet booth, lalu masukkan kunci admin. Cukup sekali per perangkat (berlaku 14 hari); kuncinya sendiri tidak disimpan di sana.
+
+1. Buka **Pengaturan**, pilih **Kamera foto** (DSLR lewat capture card muncul sebagai kamera biasa) dan **Kamera scan QR**.
+2. Tamu menunjukkan QR day pass. Pass yang terkunci karena belum bayar ditolak. Satu pass satu sesi.
+3. Tamu punya 2 menit untuk pilih frame dan 5 menit untuk foto (`FRAME_MS` dan `PHOTO_MS` di `src/booth.js`). Sebelum foto pertama, **Ganti frame** membuka lagi pilihan frame dengan sisa waktunya (minimal 60 detik). Setelah tiap foto tamu memilih **Lanjut** atau **Ulang**, dan foto mana pun masih bisa diulang sebelum **Selesai**. Kalau waktu habis, slot kosong diisi foto yang sudah ada; kalau belum ada foto sama sekali, sesinya tidak terpakai. Setelah foto diambil, posisinya bisa digeser, di-zoom (tombol, scroll, atau pinch), dan di-reset; tombol itu baru muncul setelah ada foto. **Batalkan** menghapus foto sesi itu dan pass bisa dipakai lagi. Foto mentah disimpan 3:2 seperti DSLR.
+4. QR di layar hasil membuka foto tamu itu di galeri.
+
+Timer dihitung server. Kalau halaman ter-reload, scan pass yang sama untuk melanjutkan. Foto disimpan dulu di browser booth dan baru dihapus setelah terupload, jadi aman kalau internet putus. Jangan pakai mode incognito dan jangan hapus data browser sebelum Pengaturan menulis semua foto sudah terupload. Mulai sesi (scan) tetap butuh internet.
+
+**Pengaturan → Sesi tamu** (minta kunci admin): **Beri sesi lagi**, dan **Hapus foto** (permanen).
+
+JPG hasilnya sudah membawa ukuran cetak: strip 2×6 inci atau 4R (4×6 inci). Cetak di ukuran asli (100%).
+
+**Galeri** ada di `https://<domain>/#galeri`. Daftarnya hanya untuk tamu dengan nama dan nomor pass yang cocok; HP yang dipakai RSVP langsung masuk. Link dari QR membuka satu sesi tanpa login. Yang bisa disimpan: hasil dengan frame (versi live dan JPG), slideshow foto tanpa frame (GIF), tiap foto tanpa frame (JPG, 3:2), atau semuanya sekaligus lewat **Simpan semua**. Live hanya untuk hasil dengan frame: video 5 detik dengan frame bergerak. Slideshow memutar semua foto mentah bergantian, 0,8 detik per foto. Keduanya MP4 di Chrome dan Safari, dibuat di laptop booth sekitar 15–25 detik setelah sesi; browser yang tidak bisa menulis MP4 membuat WebM, yang tidak bisa disimpan ke Foto di iPhone.
+
+File disimpan di bucket R2 `ikobasik-2026-photos`, folder per sesi. Di dev server bucket, galeri, dan daftar sesinya lokal, QR day pass asli mana pun diterima, dan satu pass bisa dipakai berkali-kali.
 
 ## Yang perlu diganti nanti
 

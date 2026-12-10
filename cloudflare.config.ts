@@ -19,6 +19,8 @@ export default defineConfig({
       ASSETS: bindings.assets(),
       // RSVP storage. Without an id, cf creates the namespace on first deploy.
       RSVP: bindings.kv(),
+      // photobooth pictures and live videos (src/booth.js), created on the first deploy
+      PHOTOS: bindings.r2({ name: "ikobasik-2026-photos" }),
       // reads uploaded proofs of payment (src/verify.js); has no local version, so cf dev uses the real one
       AI: bindings.ai({ dev: { remote: true } }),
       // checks of a chosen picture, per IP address (phones on one mobile network can share an address, so not too tight)
@@ -27,6 +29,8 @@ export default defineConfig({
     exports: {
       // who has checked in at the door (src/checkin.js), created on deploy
       CheckinLog: exports.durableObject({ storage: "sqlite" }),
+      // photobooth sessions and their clock (src/booth.js)
+      PhotoBooth: exports.durableObject({ storage: "sqlite" }),
     },
   },
 });

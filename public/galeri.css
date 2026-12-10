@@ -1,0 +1,64 @@
+/* IKOBASIK photobooth gallery. Tokens, buttons and windows come from styles.css. */
+html:has(.gal),body.gal{height:auto;min-height:100%}
+body.gal{display:block;overflow:auto}
+.gal .sky,.gal .veil{position:fixed;z-index:-1}
+.gl-top{display:flex;width:100%;justify-content:space-between;align-items:center;min-height:56px;max-width:1280px;margin:0 auto;padding:max(12px,env(safe-area-inset-top)) 20px 0;font-weight:600}
+.gl-brand{font-size:15px}
+.gal main{width:100%;max-width:1280px;margin:0 auto;padding:20px 20px max(40px,env(safe-area-inset-bottom))}
+.gal h1{font-family:var(--font-pixel);font-weight:400;font-size:clamp(26px,7vw,56px);line-height:1.05;text-transform:uppercase}
+/* title window: a pixel DSLR and a photobooth next to the title, under it on a narrow screen.
+   One 5s loop: the camera flashes, the booth lights up, a strip comes out. Widths are whole multiples of the 96px drawing */
+.gl-hero{border:2px solid var(--color-line);border-radius:var(--radius-md);overflow:hidden;background:linear-gradient(100deg,var(--color-holo-1),var(--color-holo-2) 55%,var(--color-holo-3));box-shadow:4px 4px 0 var(--color-shadow)}
+.gl-hero .panel-bar{gap:12px;background:linear-gradient(180deg,var(--color-chrome),var(--color-chrome-dark))}
+.gl-hero #count{margin-left:auto}
+.gl-hero-b{display:flex;align-items:center;gap:8px 32px;padding:20px 24px}
+.gl-hero h1 .pl-t{display:inline-block;padding:0 .2em .08em;box-shadow:3px 3px 0 #16131C}
+.gl-art{display:block;flex:none;width:288px;height:102px;margin-left:auto}
+.gp-fl{animation:gp-flash 5s steps(1,end) infinite}
+.gp-in{animation:gp-in 5s steps(1,end) infinite}
+.gp-st{animation:gp-strip 5s steps(10,end) infinite}
+.gp-b1,.gp-b2{animation:pblink 1.2s steps(2,end) infinite}.gp-b2{animation-delay:-.6s}
+@keyframes gp-flash{0%,100%{opacity:0}8%{opacity:1}12%{opacity:0}16%{opacity:1}20%{opacity:0}}
+@keyframes gp-in{0%,100%{opacity:.15}8%{opacity:1}12%{opacity:.15}16%{opacity:1}20%{opacity:.15}}
+@keyframes gp-strip{0%,24%{transform:translateY(-10px)}44%,100%{transform:none}}
+@media (max-width:1100px){.gl-hero-b{flex-direction:column;align-items:flex-start;gap:16px;padding:16px}.gl-art{margin-left:0}}
+@media (max-width:620px){.gl-art{width:192px;height:68px}}
+@media (prefers-reduced-motion:reduce){.gp-fl,.gp-in,.gp-st,.gp-b1,.gp-b2{animation:none}}
+.gl-login{max-width:420px}
+.gl-msg{margin-top:20px;font-size:17px;line-height:1.5;max-width:44ch}.gl-msg:empty{display:none}
+.gl-grid{list-style:none;margin:24px 0 0;padding:0;columns:260px;column-gap:20px}
+@media (max-width:620px){.gl-grid{columns:2;column-gap:14px}}
+.gl-grid li{break-inside:avoid;padding-bottom:20px}
+.gl-c{display:block;width:100%;padding:0;border:0;background:none;text-align:left;cursor:var(--cur-pointer)}
+.gl-c img{display:block;width:100%;aspect-ratio:var(--ar);border:2px solid var(--color-line);background:var(--color-chrome);box-shadow:4px 4px 0 var(--color-shadow)}
+.gl-c b{display:block;margin-top:10px;font-size:15px;line-height:1.3;overflow-wrap:anywhere}
+
+.gl-view{margin:auto;width:min(1080px,calc(100vw - 24px));height:calc(100dvh - 24px);max-height:900px;max-width:none;padding:0;border:2px solid var(--color-line);border-radius:var(--radius-md);background:var(--color-surface);color:var(--color-ink);overflow:hidden}
+.gl-view[open]{display:flex;flex-direction:column}
+.gl-view::backdrop{background:rgba(22,19,28,.6)}
+.gl-view .panel-bar{flex:none;height:60px;gap:12px}
+.gl-view .panel-bar .pix{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gl-body{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 320px}
+.gl-media{min-height:0;display:grid;place-items:center;padding:16px;background:#16131C;container-type:size}
+.gl-media>*{display:block;width:min(100cqw,calc(100cqh*var(--ar)));aspect-ratio:var(--ar);object-fit:contain}
+.gl-side{display:flex;flex-direction:column;gap:16px;padding:20px;overflow:auto}
+#v-msg{font-size:15px;line-height:1.45}#v-msg:empty{display:none}
+.gl-side .btn{flex:none}
+.gl-tabs{display:grid;grid-template-columns:1fr 1fr;flex:none;border:2px solid var(--color-line);border-radius:var(--radius-pill);overflow:hidden}
+.gl-tabs button{min-height:46px;border:0;background:var(--color-surface);font-weight:700;font-size:15px;cursor:var(--cur-pointer)}
+.gl-tabs button[aria-pressed=true]{background:var(--color-ink);color:var(--color-ground)}
+.gl-tabs button:focus-visible{outline-offset:-5px}
+.gl-tabs button[disabled]{opacity:.5}
+.gl-tabs[hidden]{display:none}
+.gl-singles{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;flex:none}
+.gl-singles button{height:56px;padding:0;border:2px solid var(--color-line);border-radius:var(--radius-sm);background:#16131C;overflow:hidden;opacity:.65;cursor:var(--cur-pointer)}
+.gl-singles button[aria-pressed=true]{opacity:1;border-color:var(--color-accent);box-shadow:0 0 0 2px var(--color-accent)}
+.gl-singles button{position:relative}.gl-singles span{position:absolute;inset:auto 0 0;padding:2px 0;background:#16131C;color:#fff;font-weight:700;font-size:13px}
+.gl-singles img{display:block;width:100%;height:100%;object-fit:cover}
+.gl-singles [data-n="0"] img{object-fit:contain}
+@media (max-width:760px){
+  .gl-body{display:block;overflow:auto}
+  .gl-media{height:52dvh}
+  .gl-side{overflow:visible}
+  .gl-singles{grid-template-columns:repeat(4,minmax(0,1fr))} /* frame, GIF and up to 6 pictures: two even rows of 4 */
+}
