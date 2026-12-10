@@ -1,0 +1,105 @@
+# IKOBASIK 2026
+
+Undangan dan RSVP IKOBASIK · Seven Years Later, Ilmu Komunikasi FISIP UNTAN angkatan 2019. Halaman statis (HTML, CSS, JS) dan satu Cloudflare Worker: RSVP disimpan di Workers KV, check-in di Durable Object. Dikelola dengan CLI `cf`.
+
+```
+public/index.html      tiga layar: undangan (kartu flip), form RSVP, day pass
+public/styles.css      token warna terang/gelap, gaya Y2K, layout HP (di desktop tetap di tengah, latar penuh)
+public/app.js          tema, flip/swipe, hitung mundur, kirim RSVP, pass PNG 9:16 + QR, link Google Calendar
+public/assets/sky.jpg  latar langit (Pexels, bebas dipakai)
+public/vendor/qrcode.js  qrcode-generator (MIT), untuk QR check-in
+public/vendor/jsqr.js  jsQR (Apache 2.0), pembaca QR untuk browser tanpa BarcodeDetector (iPhone, Firefox)
+src/index.js           Worker: /api/rsvp ke handler, sisanya file statis
+src/rsvp.js            GET jumlah & daftar terbaru, POST simpan RSVP, DELETE tamu membatalkan RSVP-nya
+src/admin.js           admin: lihat/hapus RSVP, atur tempat, HTM, tanggal/jam, dresscode (GET /api/config publik)
+src/preview.js         preview link: isi tag og:* di halaman, simpan & sajikan gambarnya
+src/proof.js           bukti bayar: cek, simpan, sajikan ke admin, dan aturan day pass terkunci
+src/verify.js          cek gambar bukti bayar dengan Clef (Workers AI)
+src/qris.js            gambar QRIS yang bisa diganti dari admin
+src/rundown.js         rundown: simpan dari admin, tampilkan ke tamu yang sudah RSVP
+src/checkin.js         check-in: cocokkan QR dengan RSVP, catat siapa yang sudah masuk
+cloudflare.config.ts   nama Worker, binding KV (RSVP), aset, Durable Object CheckinLog
+vite.config.ts         Vite + plugin Cloudflare, publicDir = public
+```
+
+## Jalankan di komputer
+
+```bash
+npm install
+npm run dev        # cf dev → http://localhost:5173 (atau port yang ditampilkan)
+```
+
+KV disimulasikan secara lokal, jadi alur RSVP bisa dites penuh.
+
+## Deploy
+
+```bash
+npm install --global cf     # sekali saja, butuh Node 22.18+
+cf auth login
+npm run deploy              # cap versi (stamp-version.mjs) lalu cf deploy
+```
+
+**Update otomatis di HP.** `npm run deploy` menjalankan `scripts/stamp-version.mjs` dulu: hash isi `index.html`, `styles.css`, `app.js` dan vendor dijadikan build id, ditulis ke `?v=` pada tag di `index.html` dan ke `public/version.json`. HP yang sudah membuka halaman mengecek `/version.json` saat tab kembali tampil, dari bfcache, saat online lagi, dan 3 detik setelah load. Kalau beda, halaman reload sendiri (sekali per versi, dan dilewati selama ada kolom yang sedang terisi). `public/_headers` membuat `index.html` selalu divalidasi ulang dan `version.json` tidak di-cache. Selalu deploy lewat `npm run deploy`, bukan `cf deploy` langsung, supaya cap versinya ikut diperbarui.
+
+Namespace KV `RSVP` dibuat otomatis waktu deploy pertama. Hasilnya ada di `https://ikobasik-2026.<subdomain>.workers.dev`. Untuk domain sendiri, tambahkan `domains` di `cloudflare.config.ts`.
+
+### Admin mode
+
+Setelah `npm run deploy`, pasang secret `ADMIN_KEY` dengan `cf` (pilih kunci yang panjang dan acak). Ketik kuncinya lewat prompt supaya tidak tersimpan di history shell:
+
+```bash
+read -rsp "ADMIN_KEY: " K; echo
+cf workers secrets update ADMIN_KEY --worker ikobasik-2026 --type secret_text --text "$K"
+unset K
+```
+
+Deploy selalu ke satu akun Cloudflare walaupun login-mu punya beberapa akun. ID akunnya tidak disimpan di repo: isi variabel `CLOUDFLARE_ACCOUNT_ID`, atau taruh ID-nya di file `.account-id` (sudah di `.gitignore`).
+
+Lalu buka `https://<domain>/#admin` dan masuk dengan kunci itu. Tidak ada tautan ke halaman ini dari undangan. Di sana bisa:
+
+- mengatur **nama tempat**, **tanggal**, **jam** (WIB), **batas RSVP** (hanya teks di undangan dan form; RSVP tetap bisa dikirim setelah lewat), **dresscode**, **chip outfit** (dipisah koma, boleh kosong), dan **HTM** (rupiah, 0 = Gratis). Semuanya langsung tampil di kartu depan dan belakang, hitung mundur, day pass (web dan PNG), serta link Google Calendar (durasi 6 jam dari jam mulai, paling lambat sampai 22.00 WIB);
+- kolom jam diketik format 24 jam (`16.00`, `1600`, atau `16`) dan otomatis tampil sebagai `04.00 PM`; tamu tetap melihat `16.00 WIB`;
+- mengganti **gambar QRIS** (tidak dipotong, hanya dikecilkan). Gambar bawaannya `public/assets/qris.jpeg` (tidak ada di repo; taruh sendiri gambar QRIS-mu di sana sebelum deploy). Perubahan bisa butuh sekitar satu menit;
+- mengatur **rundown** (jam, nama acara, keterangan opsional; maksimal 40; alamat `https://…` di keterangan otomatis jadi link). Urutan diatur dengan menggeser ikon garis di tiap acara (atau panah atas/bawah di keyboard), tidak disortir menurut jam. Jam dipakai untuk menandai acara yang sedang berlangsung; 00.00–04.59 dianggap lewat tengah malam. Tamu melihatnya lewat tombol **Lihat rundown** di day pass; server hanya memberikannya kalau nomor dan nama pass cocok dengan RSVP (`src/rundown.js`). Perubahan bisa butuh sekitar satu menit;
+- mengatur **preview link** (gambar, judul, deskripsi yang muncul saat link dibagikan). Judul dan gambar kosong = bawaan dari `public/index.html` dan `public/og.jpg`; deskripsi kosong = otomatis dari info acara. Perubahan bisa butuh sekitar satu menit; WhatsApp dan aplikasi lain menyimpan preview lama untuk link yang pernah dibagikan, jadi untuk memaksa yang baru bagikan link dengan tambahan, misalnya `/?v=2`;
+- melihat semua RSVP beserta nomor HP, dan **menghapus** RSVP (jumlah, daftar publik, dan pencocokan nomor HP ikut terkoreksi).
+
+Satu orang = satu RSVP. Nama yang sama (huruf besar/kecil dan spasi tidak dibedakan) **atau** nomor HP yang sama (`0812…`, `+62 812…`, dan `62812…` dianggap sama; nomor kosong atau terlalu pendek tidak dipakai) dianggap orang yang sama. Kalau RSVP lagi dari perangkat lain, tidak dibuat data baru: pass yang lama langsung ditampilkan dan jumlah tamu yang tersimpan tidak berubah. Dua orang yang namanya persis sama akan bentrok, jadi minta mereka memakai nama lengkap.
+
+**Pembayaran.** Kalau HTM lebih dari 0, form RSVP menampilkan HTM (satu harga per RSVP, hanya untuk tamunya sendiri; pasangan dan anak di luar tanggungan HTM dan tidak ditagih di sini), QRIS, dan upload bukti bayar. Bawaannya RSVP cukup dengan nama dan bukti bisa menyusul, tapi **day pass terkunci sampai bukti di-upload**: tidak ada QR atau download, dan check-in ditolak server (scan maupun dari daftar). Rundown tetap bisa dibuka. Pengecualian: RSVP yang dibuat sebelum 10 Des 2026 23.00 WIB (empat tamu pertama; `PAY_FIRST_SINCE` di `src/proof.js`). Kalau salah satu dari mereka membatalkan lalu RSVP lagi, RSVP-nya dihitung baru. Centang **Wajib upload bukti bayar** di admin (lalu Simpan) supaya server menolak RSVP baru tanpa bukti; tamu yang sudah terdaftar tetap bisa mengambil pass-nya. Kalau tamu yang sudah terdaftar mengisi form lagi dengan bukti, bukti yang belum ada dilengkapi (yang sudah ada tidak bisa ditimpa). Tamu yang buktinya belum ada juga mendapat tombol **Upload bukti bayar** di day pass; tombolnya hilang setelah terkirim. Kalau HTM 0, panel ini hilang. Bukti dikecilkan di browser (JPEG, di bawah 10 KB; server menolak yang lebih besar), disimpan di KV `proof:<id>`, hanya bisa dibuka dengan kunci admin lewat "Lihat bukti bayar" di daftar RSVP, dan ikut terhapus bersama RSVP. Di daftar RSVP tiap tamu bertanda **Belum bayar** (pink) atau punya tombol **Lihat bukti bayar**. Kalau gambarnya ternyata bukan bukti bayar, buka buktinya lalu tekan **Tandai belum bayar**: buktinya dihapus, day pass terkunci lagi (kecuali empat tamu pertama), dan tamu diminta upload ulang. **Download semua bukti** menyimpan semuanya dalam `bukti-bayar_ikobasik.zip`, dengan nama file `001_nama_orang_bukti-bayar_ikobasik.jpg` (001 = nomor pass). Begitu dipilih di form (`POST /api/proof/check`, maksimal 20 kali per menit per IP) dan sekali lagi waktu dikirim, gambar dicek **Clef** (`@cf/cloudflare/clef`, `src/verify.js`): ditolak kalau jelas bukan bukti bayar, transaksinya belum berhasil, atau nominalnya di bawah HTM dari admin (lebih besar boleh, misalnya bayar untuk beberapa orang). Kalau Clef ragu atau tidak bisa dihubungi, bukti tetap diterima dan di daftar RSVP muncul "bukti perlu dicek". Clef **tidak bisa** mengenali screenshot yang diedit rapi dan tidak tahu uangnya benar-benar masuk: tetap cocokkan dengan mutasi QRIS.
+
+**Tamu membatalkan sendiri** lewat "Batalkan RSVP" di layar day pass. Di perangkat yang dipakai RSVP cukup konfirmasi (ada token rahasia di browser itu). Untuk RSVP yang dibuat sebelum fitur ini ada, atau dibuka dari perangkat lain, tamu harus mengisi nomor HP yang dipakai waktu RSVP; kalau dulu tidak mengisi nomor, panitia yang menghapus lewat admin. Setelah check-in, RSVP tidak bisa dibatalkan. Data yang dibatalkan benar-benar dihapus, sama seperti dihapus dari admin.
+
+Nomor pass: RSVP baru mendapat nomor terkecil yang belum dipakai. Kalau No. 4 dihapus, tamu berikutnya mendapat No. 4; kalau semua dihapus, mulai lagi dari No. 1. Artinya pass milik tamu yang sudah dihapus bisa bentrok dengan pass tamu baru, jadi hapus hanya kalau memang sudah pasti.
+
+Kunci hanya disimpan di tab browser itu (sessionStorage) dan dikirim lewat header `Authorization`. Server menolak semua endpoint `/api/admin/*` kalau `ADMIN_KEY` belum dipasang.
+
+### Check-in di pintu
+
+Buka `https://<domain>/#checkin` di HP panitia (atau tombol **Scan check-in** di admin), masuk dengan kunci admin atau kunci check-in, lalu izinkan kamera. Arahkan ke QR di day pass; check-in langsung tercatat:
+
+- **hijau**: silakan masuk, dengan nama dan jumlah orang sesuai RSVP. Salah scan bisa dibatalkan;
+- **kuning**: pass ini sudah dipakai, beserta jamnya;
+- **merah**: bukan QR day pass, tidak ada di daftar RSVP, belum upload bukti bayar, atau koneksi gagal (belum tercatat).
+
+Kalau QR tidak bisa di-scan, cari tamunya di daftar dan tekan **Check-in**. Beberapa HP bisa dipakai bersamaan: satu pass hanya diterima sekali. Daftar di HP lain ikut diperbarui saat HP itu melakukan check-in berikutnya atau halamannya dibuka ulang. Perlu koneksi internet.
+
+Tamu cukup mengetuk day pass di web supaya QR tampil besar.
+
+**Kunci khusus penjaga pintu (opsional).** Pasang secret `DOOR_KEY`, berbeda dari `ADMIN_KEY`. Kunci ini hanya bisa check-in dan membatalkan check-in; tidak bisa menghapus RSVP atau mengubah info acara, dan nomor HP tidak ditampilkan:
+
+```bash
+read -rsp "DOOR_KEY: " K; echo
+cf workers secrets update DOOR_KEY --worker ikobasik-2026 --type secret_text --text "$K"
+unset K
+```
+
+Nomor **dan** nama di QR harus cocok dengan RSVP. QR tidak ditandatangani, jadi orang yang tahu nama dan nomor pass tamu lain bisa membuat QR yang sama; yang masuk duluan yang tercatat. Menghapus RSVP juga menghapus check-in-nya.
+
+`cf dev` tidak membaca `.dev.vars`, jadi admin tidak bisa dites penuh di lokal dengan perintah itu.
+
+## Yang perlu diganti nanti
+
+- Tempat, tanggal, jam, dresscode, chip outfit, dan HTM: diatur dari admin mode. Nilai awalnya (sebelum pernah disimpan): tempat `Segera diumumkan`, Jumat 18 Des 2026 pukul 16.00 WIB, dresscode `Y2K!`, lima chip Y2K, HTM Rp75K (`DEFAULT_CONFIG` di `src/admin.js`, dan teks awal di `public/index.html`).
+- Deskripsi preview link mengikuti tanggal, jam, dan dresscode dari admin (`defaultTexts` di `src/preview.js`), kecuali kolom deskripsi di panel preview diisi sendiri. Teks di `<head>` `public/index.html` hanya cadangan kalau KV tidak bisa dibaca. Gambar bawaan `public/og.jpg` **tidak ikut berubah**: tulisan "Jumat, 18 Des 2026 · 17.00 WIB" dan "Dresscode Y2K" ada di dalam gambarnya. Kalau jadwal berubah, ganti gambarnya dan naikkan `og.jpg?v=` di `index.html` dan `app.js`.
+- Batas tamu: 1 pasangan dan 6 anak (`LIMIT` di `app.js`, dan juga di `src/rsvp.js`).

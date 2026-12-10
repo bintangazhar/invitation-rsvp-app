@@ -1,0 +1,17 @@
+{
+  "name": "ikobasik-2026",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "^2.0.1",
+    "cf": "^1.0.0",
+    "qrcode-generator": "^1.5.2",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2"
+  },
+  "scripts": {
+    "deploy": "node scripts/stamp-version.mjs && cf deploy",
+    "dev": "cf dev",
+    "build": "cf build"
+  }
+}

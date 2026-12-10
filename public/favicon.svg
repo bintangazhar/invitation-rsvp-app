@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="holo" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FFB8E1"/>
+      <stop offset=".45" stop-color="#C9B8FF"/>
+      <stop offset="1" stop-color="#A8E9FF"/>
+    </linearGradient>
+    <linearGradient id="chrome" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset=".2" stop-color="#A8E9FF"/>
+      <stop offset=".42" stop-color="#C7CEDB"/>
+      <stop offset=".5" stop-color="#8C93A3"/>
+      <stop offset=".56" stop-color="#FFB8E1"/>
+      <stop offset=".66" stop-color="#FFFFFF"/>
+      <stop offset=".85" stop-color="#C9B8FF"/>
+      <stop offset="1" stop-color="#D8FFB0"/>
+    </linearGradient>
+  </defs>
+  <!-- holo tile -->
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="url(#holo)" stroke="#16131C" stroke-width="3"/>
+  <!-- the 7: hard pink shadow, then chrome with a black outline -->
+  <path d="M13 11H51V21L35 54H21L36 22H13Z" fill="#FF3EA5" stroke="#16131C" stroke-width="3" stroke-linejoin="round" transform="translate(3 3)"/>
+  <path d="M13 11H51V21L35 54H21L36 22H13Z" fill="url(#chrome)" stroke="#16131C" stroke-width="3" stroke-linejoin="round"/>
+  <!-- sparkle -->
+  <path d="M50 36C50.7 42 52.5 43.6 58 44.5 52.5 45.4 50.7 47 50 53 49.3 47 47.5 45.4 42 44.5 47.5 43.6 49.3 42 50 36Z" fill="#FFFFFF" stroke="#16131C" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M13 34C13.4 37.4 14.4 38.3 17.5 38.8 14.4 39.3 13.4 40.2 13 43.6 12.6 40.2 11.6 39.3 8.5 38.8 11.6 38.3 12.6 37.4 13 34Z" fill="#FFFFFF" stroke="#16131C" stroke-width="1.5" stroke-linejoin="round"/>
+</svg>

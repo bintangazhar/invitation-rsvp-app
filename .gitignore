@@ -1,0 +1,9 @@
+node_modules/
+.cloudflare/
+.wrangler/
+dist/
+.account-id
+.env
+.dev.vars
+qris.jpeg
+public/assets/qris.jpeg
