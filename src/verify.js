@@ -20,6 +20,28 @@ const QUESTIONS = {
 
 const rp = n => 'Rp' + n.toLocaleString('id-ID');
 
+// The photobooth remote is paid to its own QRIS (public/assets/qris-remote.jpg), so its proof must also show who was paid and when.
+// Merchant name and NMID are what that QR code holds; the name is cut off at 24 characters there, so receipts may show more or less of it.
+const BOOTH_PAYEE = { name: 'BINTANG AZHAR, Digital &', nmid: 'ID1026520801998' };
+const boothQuestions = {
+  payee: {
+    type: 'noul',
+    instructions: `Was the money paid to the merchant "${BOOTH_PAYEE.name}" (Bintang Azhar), the QRIS of the photobooth?`,
+    criteria: {
+      true: `The recipient or merchant name in the image is Bintang Azhar, in any letter case, possibly with "Digital" after it or cut off, or the merchant ID (NMID) is ${BOOTH_PAYEE.nmid}`,
+      false: 'The recipient or merchant is someone or something else, or no recipient or merchant name is visible',
+    },
+  },
+  date: {
+    type: 'noul',
+    instructions: 'Is the date of the transaction in December 2026?',
+    criteria: {
+      true: 'The transaction date is in December 2026, in any format, for example 18/12/2026, 18-12-26, 18 Des 2026 or Dec 18, 2026',
+      false: 'The date is in another month or another year, or no date is visible',
+    },
+  },
+};
+
 // what was paid for: the entry fee of the event, or one session of the photobooth remote (src/booth.js)
 const STATES = {
   entry: htm => `A guest uploaded this image as proof of paying the entry fee of an event in Indonesia by QRIS. The fee is ${rp(htm)} per person, and one payment may cover several people. In Indonesian amounts the dot separates thousands.`,
@@ -42,9 +64,12 @@ export async function askClef(ai, b64, htm, kind = 'entry') {
           false: `The amount is lower than ${htm} rupiah, for example ${[.1, .5, .9].map(n => rp(Math.round(htm * n))).join(', ')}, or no amount is visible`,
         },
       },
+      ...(kind === 'booth' ? boothQuestions : {}),
     },
   });
-  return { receipt: answers.receipt.noul, done: answers.done.noul, amount: answers.amount.noul };
+  const p = { receipt: answers.receipt.noul, done: answers.done.noul, amount: answers.amount.noul };
+  if (kind === 'booth') { p.payee = answers.payee.noul; p.date = answers.date.noul; }
+  return p;
 }
 
 // Clef is billed in neurons per call, and the same picture is checked twice: right after the guest chooses it (/api/proof/check) and again when
@@ -70,12 +95,14 @@ export async function checkProof(env, b64, htm, kind = 'entry') {
   try {
     const late = new Promise((_, no) => { timer = setTimeout(() => no(new Error('timeout')), MAX_WAIT); });
     const p = await Promise.race([askClef(env.AI, b64, htm, kind), late]);
-    if (![p.receipt, p.done, p.amount].every(Number.isFinite)) throw new Error('unexpected answer');
+    if (!Object.values(p).every(Number.isFinite)) throw new Error('unexpected answer');
     let verdict;
     if (p.receipt < .3) verdict = { error: 'Gambar ini sepertinya bukan bukti bayar. Upload screenshot transaksi yang berhasil ye, budak!' };
     else if (p.done < .15) verdict = { error: 'Transaksi di gambar ini belum berhasil. Upload bukti setelah pembayarannya sukses ye, budak!' };
     else if (p.amount < .15) verdict = { error: `Nominal di gambar ini kurang dari ${rp(htm)} atau tidak terlihat. Upload bukti yang nominalnya jelas ye, budak!` };
-    else verdict = { review: Math.min(p.receipt, p.done, p.amount) < .7 };
+    else if (kind === 'booth' && p.payee < .3) verdict = { error: 'Pembayaran di gambar ini bukan ke QRIS photobooth (Bintang Azhar), atau nama penerimanya tidak terlihat. Bayar lewat QRIS di halaman ini, lalu upload buktinya ye, budak!' };
+    else if (kind === 'booth' && p.date < .3) verdict = { error: 'Tanggal transaksi di gambar ini bukan Desember 2026, atau tidak terlihat. Upload bukti pembayaran yang baru ye, budak!' };
+    else verdict = { review: Math.min(...Object.values(p)) < .7 };
     if (key) await env.RSVP.put(key, JSON.stringify(verdict), { expirationTtl: HOUR }).catch(e => console.error('clef cache write', e));
     return verdict;
   } catch (e) {
