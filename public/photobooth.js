@@ -607,7 +607,7 @@
       }
     } finally { URL.revokeObjectURL(url); }
   };
-  const proofSet = b64 => { proof = b64; const i = $('#buy-img'); i.hidden = !b64; if (b64) i.src = 'data:image/jpeg;base64,' + b64; else i.removeAttribute('src'); $('#buy-pick .lbl').textContent = b64 ? 'Ganti bukti bayar' : 'Upload bukti bayar'; };
+  const proofSet = b64 => { proof = b64; const i = $('#buy-img'); i.hidden = !b64; if (b64) i.src = 'data:image/jpeg;base64,' + b64; else i.removeAttribute('src'); $('#buy-pick .lbl').textContent = b64 ? 'Ganti bukti bayar' : 'Upload bukti bayar'; $('#buy-pick').classList.toggle('nudge', !b64); };
   $('#buy-pick').addEventListener('click', () => $('#buy-file').click());
   $('#buy-file').addEventListener('change', async e => {
     const file = e.target.files[0]; e.target.value = ''; if (!file) return;
