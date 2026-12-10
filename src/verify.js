@@ -41,19 +41,37 @@ export async function askClef(ai, b64, htm) {
   return { receipt: answers.receipt.noul, done: answers.done.noul, amount: answers.amount.noul };
 }
 
+// Clef is billed in neurons per call, and the same picture is checked twice: right after the guest chooses it (/api/proof/check) and again when
+// the form is sent. The verdict is kept in KV for an hour under "clef:<sha-256 of the picture>:<price>", so the second check costs nothing.
+// Only a real answer is kept, never the fallback after an outage or a timeout.
+const HOUR = 3600;
+async function cacheKey(b64, htm) {
+  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(b64));
+  return 'clef:' + [...new Uint8Array(hash)].map(b => b.toString(16).padStart(2, '0')).join('') + ':' + htm;
+}
+
 // → { error } when it is clearly not a (sufficient) payment, otherwise { review }: true when the committee should look at it themselves.
 // A guest who paid must never be stuck because of the model, so doubt, an outage or a slow answer lets the picture through for review.
 export async function checkProof(env, b64, htm) {
   if (!htm) return { review: false };
+  let key;
+  try {
+    key = await cacheKey(b64, htm);
+    const hit = await env.RSVP.get(key, 'json');
+    if (hit) return hit;
+  } catch (e) { console.error('clef cache read', e); key = null; }
   let timer;
   try {
     const late = new Promise((_, no) => { timer = setTimeout(() => no(new Error('timeout')), MAX_WAIT); });
     const p = await Promise.race([askClef(env.AI, b64, htm), late]);
     if (![p.receipt, p.done, p.amount].every(Number.isFinite)) throw new Error('unexpected answer');
-    if (p.receipt < .3) return { error: 'Gambar ini sepertinya bukan bukti bayar. Upload screenshot transaksi yang berhasil ye, budak!' };
-    if (p.done < .15) return { error: 'Transaksi di gambar ini belum berhasil. Upload bukti setelah pembayarannya sukses ye, budak!' };
-    if (p.amount < .15) return { error: `Nominal di gambar ini kurang dari ${rp(htm)} atau tidak terlihat. Upload bukti yang nominalnya jelas ye, budak!` };
-    return { review: Math.min(p.receipt, p.done, p.amount) < .7 };
+    let verdict;
+    if (p.receipt < .3) verdict = { error: 'Gambar ini sepertinya bukan bukti bayar. Upload screenshot transaksi yang berhasil ye, budak!' };
+    else if (p.done < .15) verdict = { error: 'Transaksi di gambar ini belum berhasil. Upload bukti setelah pembayarannya sukses ye, budak!' };
+    else if (p.amount < .15) verdict = { error: `Nominal di gambar ini kurang dari ${rp(htm)} atau tidak terlihat. Upload bukti yang nominalnya jelas ye, budak!` };
+    else verdict = { review: Math.min(p.receipt, p.done, p.amount) < .7 };
+    if (key) await env.RSVP.put(key, JSON.stringify(verdict), { expirationTtl: HOUR }).catch(e => console.error('clef cache write', e));
+    return verdict;
   } catch (e) {
     console.error('proof not checked', e);
     return { review: true };

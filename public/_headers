@@ -4,3 +4,22 @@
   Cache-Control: no-cache
 /version.json
   Cache-Control: no-store
+
+# app.js, styles.css and vendor/* are always requested as ?v=<hash of the build> (scripts/stamp-version.mjs), so a copy never goes stale
+/app.js
+  Cache-Control: public, max-age=31536000, immutable
+/styles.css
+  Cache-Control: public, max-age=31536000, immutable
+/vendor/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# pictures are called from the CSS without ?v=: a day fresh, then shown at once while a new copy is fetched behind it
+# (listed one by one on purpose: assets/qris.jpeg is the payment QR and stays revalidated on every visit)
+/assets/night-sky.webp
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+/assets/sky.jpg
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+/assets/swirl-dark.webp
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+/assets/swirl-light.webp
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
