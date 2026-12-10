@@ -553,8 +553,13 @@
       m.fillStyle = 'rgba(122,0,72,.4)'; for (let j = 0; j < 11; j++) for (let i = 0; i < 9 - j % 2; i++) { const a = 4 + i * 14 + (j % 2) * 7, b = 178 + j * 14; if (a < 76 + (j < 4 ? 30 : 0)) { m.beginPath(); m.arc(a, b, 1.5 + i * .5, 0, 7); m.fill(); } }
       m.fillStyle = '#fff'; m.fillRect(-92, 316, 206, 24);
     });
-    const w = h * 580 / 680, turn = rot + .1 * wave(t, 5 / 4);
-    for (let k = 5; k >= 0; k--) { c.save(); c.globalAlpha = k ? .16 * (1 - k / 6) : 1; c.translate(x - k * h * .03 * flip, y + k * h * .012); c.scale(flip, 1); c.rotate(turn - k * .035); c.drawImage(cv, -w / 2, -h * .62, w, h); c.restore(); } // a motion trail behind the wave
+    // motion blur: the hand smeared sideways (the average of many shifted copies), then softened by drawing it small and back up
+    const smear = sprite('peace-blur', 660, 680, m => {
+      for (let i = 0; i < 16; i++) { m.globalAlpha = 1 / (i + 1); m.drawImage(cv, -290 + 30 - i * 5, -340); }
+      const small = document.createElement('canvas'); small.width = 165; small.height = 170; const q = small.getContext('2d'); q.drawImage(m.canvas, 0, 0, 165, 170);
+      m.globalAlpha = 1; m.clearRect(-330, -340, 660, 680); m.imageSmoothingQuality = 'high'; m.drawImage(small, -330, -340, 660, 680);
+    });
+    const w = h * 580 / 680; c.save(); c.translate(x, y); c.scale(flip, 1); c.rotate(rot + .1 * wave(t, 5 / 4)); c.drawImage(smear, -w / 2 - w * 50 / 580, -h * .62, w * 660 / 580, h); c.globalAlpha = .55; c.drawImage(cv, -w / 2, -h * .62, w, h); c.restore();
   };
   // the same sticker look for the other things: white edge, dark outline, pink
   const sticker = (m, parts) => { m.lineJoin = m.lineCap = 'round'; for (const [w, s] of [[36, '#fff'], [16, '#7A0048']]) parts.forEach(([p]) => { m.lineWidth = w; m.strokeStyle = s; m.stroke(p); }); parts.forEach(([p, fill]) => { m.lineWidth = 8; m.strokeStyle = '#7A0048'; m.stroke(p); m.fillStyle = fill; m.fill(p); }); };
