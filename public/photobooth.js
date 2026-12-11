@@ -371,6 +371,7 @@
     strip();
     $$('.bt-slot').forEach((b, i) => { b.disabled = busy || (!shots[i] && !REMOTE); b.classList.toggle('now', i === (now >= 0 ? now : sel)); });
     $('#go').hidden = busy ? !answer : full; $('#redo').hidden = REMOTE || (!answer && (busy || sel < 0)); $('#cancel').disabled = busy && !answer; $('#reframe').hidden = busy || shots.some(Boolean); if (!$('#reframe').hidden && !hinted) { hinted = true; const b = $('#reframe'); setTimeout(() => { b.classList.add('tip-on'); setTimeout(() => b.classList.remove('tip-on'), 3500); }, 600); } /* the first time, the icon says what it does */ $('#finish').hidden = busy || !full; $('#gallery').hidden = !REMOTE || busy || !!answer || (full && sel < 0);
+    $('#view .bt-tools').hidden = busy && !answer; // during the countdown and the picture: no buttons over the camera
     $('#shutter').hidden = REMOTE ? busy || !!answer || (full && sel < 0) : busy || !!answer || $('#go').hidden; // the shutter is the big button, when the camera is live and a picture can be taken
     $('#next').hidden = !REMOTE || $('#go').hidden || !!answer || busy; if (!answer) $('#go').hidden = true; // remote: going on is the arrow beside the camera buttons, no bar button
     if (REMOTE && (picking || (sel >= 0 && !shots[sel])) && !answer && !busy) $('#next').hidden = true; // remote: camera or gallery are the two round buttons on the camera, no bar button
