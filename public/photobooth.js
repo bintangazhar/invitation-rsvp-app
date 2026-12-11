@@ -2,7 +2,7 @@
    removed once the server has them, so a reload, a crash or a lost connection never costs a guest their pictures. */
 (() => {
   const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
-  const { FRAMES, draw, ready, printSize, RAW, turned, minZoom } = window.BoothFrames;
+  const { FRAMES, draw, ready, printSize, RAW, window32, turned, minZoom } = window.BoothFrames;
   const store = { get(k) { try { return localStorage.getItem('ikb-booth-' + k); } catch { return null; } }, set(k, v) { try { v === null ? localStorage.removeItem('ikb-booth-' + k) : localStorage.setItem('ikb-booth-' + k, v); } catch {} } };
   const wait = ms => new Promise(r => setTimeout(r, ms));
   const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -281,8 +281,14 @@
     const el = $('#crop'), s = frame.slots[aim]; el.hidden = !s; $('#zoom').hidden = !canMove(); if (!s) return;
     const guide = !canMove(), p = guide ? { x: .5, y: .5, z: 1 } : pos[aim], ar = guide ? liveRatio() : arOf(aim), r = p.r || 0, zmin = minZoom(s, r, ar), t = turned(s, Math.max(p.z, zmin), r, ar);
     el.classList.toggle('guide', guide); el.tabIndex = guide ? -1 : 0;
-    const cx = t.bw / 2 + (1 - t.bw) * p.x, cy = t.bh / 2 + (1 - t.bh) * p.y; // the window is shown on the picture as it is, turned the other way
-    Object.assign(el.style, { left: (cx - t.w / 2) * 100 + '%', top: (cy - t.h / 2) * 100 + '%', width: t.w * 100 + '%', height: t.h * 100 + '%', transform: r ? `rotate(${-r}rad)` : '' }); el.classList.toggle('full', t.w > .99 && t.h > .99);
+    const cx = t.bw / 2 + (1 - t.bw) * p.x, cy = t.bh / 2 + (1 - t.bh) * p.y, st = $('#still');
+    if (guide) { // over the live camera the window is shown on the picture, turned the other way
+      Object.assign(el.style, { left: (cx - t.w / 2) * 100 + '%', top: (cy - t.h / 2) * 100 + '%', width: t.w * 100 + '%', height: t.h * 100 + '%', transform: r ? `rotate(${-r}rad)` : '' }); el.classList.toggle('full', t.w > .99 && t.h > .99); st.style.cssText = '';
+    } else { // a picture that is taken: the window stays put, in the middle, and the picture moves, zooms and turns under it, as under the fingers
+      const w = window32(s, 1, ar);
+      Object.assign(el.style, { left: (1 - w.w) / 2 * 100 + '%', top: (1 - w.h) / 2 * 100 + '%', width: w.w * 100 + '%', height: w.h * 100 + '%', transform: '' }); el.classList.toggle('full', w.w > .99 && w.h > .99);
+      Object.assign(st.style, { translate: 'none', width: Math.max(p.z, zmin) * 100 + '%', height: Math.max(p.z, zmin) * 100 + '%', left: (.5 - cx * Math.max(p.z, zmin)) * 100 + '%', top: (.5 - cy * Math.max(p.z, zmin)) * 100 + '%', transformOrigin: `${cx * 100}% ${cy * 100}%`, transform: r ? `rotate(${r}rad)` : '' });
+    }
     $('#zoom [data-z="-1"]').disabled = p.z <= zmin + 1e-6; $('#zoom [data-z="1"]').disabled = p.z >= ZMAX; $('#zoom [data-z="0"]').disabled = p.z === 1 && p.x === .5 && p.y === .5 && !r; $('#zoom [data-z="m"]').setAttribute('aria-pressed', !!p.f);
   };
   const ZMAX = 3;
@@ -300,7 +306,7 @@
     const t = turned(s, z, r, ar); pos[i] = { x: at(cx, t.bw), y: at(cy, t.bh), z, f: p.f, r }; showCrop(); if (shots[i]) strip();
   };
   const zoom = (i, to) => reframe(i, { z: to });
-  const QUARTER = Math.PI / 2, snapTurn = i => { const r = pos[i]?.r || 0, q = Math.round(r / QUARTER) * QUARTER; if (r && Math.abs(r - q) < .07) reframe(i, { r: q }); }; // a turn that is nearly straight becomes straight
+  const QUARTER = Math.PI / 2;
   const moved = () => { if (blobs.some(Boolean)) saveDraft().catch(() => {}); };
   // dragging: `grab` gives what to do with every movement in pixels, or nothing when there is nothing to move. A short tap stays a tap.
   const draggable = (el, grab) => el.addEventListener('pointerdown', e => {
@@ -317,16 +323,39 @@
   let dragged = -1000, zoomT;
   $('#zoom').addEventListener('click', e => { const d = e.target.closest('button')?.dataset.z; if (!d || !canMove()) return;
     if (d === 'm') { const p = pos[aim]; pos[aim] = { ...p, x: 1 - p.x, f: !p.f, r: -(p.r || 0) }; showStill(shots[aim], aim); showCrop(); strip(); moved(); return; } // mirror this picture; the same part of it stays in the frame
-    if (d === 'r') { reframe(aim, { r: (pos[aim].r || 0) + QUARTER }); snapTurn(aim); moved(); return; } // turn a quarter, clockwise
+    if (d === 'r') { reframe(aim, { r: (Math.round((pos[aim].r || 0) / QUARTER) + 1) * QUARTER }); moved(); return; } // on to the next quarter turn, clockwise
     if (+d) zoom(aim, Math.round(pos[aim].z * 5 + +d) / 5); else { pos[aim] = { x: .5, y: .5, z: 1, f: pos[aim].f, r: 0 }; showCrop(); if (shots[aim]) strip(); } moved(); });
-  $('#view').addEventListener('wheel', e => { if (!canMove()) return; e.preventDefault(); zoom(aim, pos[aim].z * Math.exp(-e.deltaY * (e.ctrlKey ? .01 : .0015))); clearTimeout(zoomT); zoomT = setTimeout(moved, 400); }, { passive: false });
-  const fingers = new Map(); let apart = 0, twist = 0; // pinch: the spread of two fingers zooms, the turn of the line between them turns the picture
-  const spread = () => { const [a, b] = [...fingers.values()]; return Math.hypot(a.x - b.x, a.y - b.y) || 1; };
-  const angle = () => { const [a, b] = [...fingers.values()]; return Math.atan2(b.y - a.y, b.x - a.x); };
-  $('#view').addEventListener('pointerdown', e => { if (e.isPrimary) fingers.clear(); fingers.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (fingers.size === 2) { apart = spread(); twist = angle(); } }, true);
-  $('#view').addEventListener('pointermove', e => { if (!fingers.has(e.pointerId)) return; fingers.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (fingers.size !== 2 || !canMove()) return; const d = spread(), g = angle(); reframe(aim, { z: pos[aim].z * d / apart, r: (pos[aim].r || 0) + g - twist }); apart = d; twist = g; }, true);
-  for (const type of ['pointerup', 'pointercancel']) addEventListener(type, e => { if (fingers.delete(e.pointerId) && fingers.size === 1) { if (canMove()) snapTurn(aim); moved(); } });
-  draggable($('#crop'), () => { if (!canMove()) return null; const i = aim, b = $('#view').getBoundingClientRect(); return (dx, dy) => { if (aim === i && canMove() && fingers.size < 2) move(i, dx / b.width, dy / b.height); }; }); // the window follows the finger
+  $('#view').addEventListener('wheel', e => { if (!canMove()) return; e.preventDefault(); const m = { x: e.clientX, y: e.clientY }; gesture(aim, m, m, Math.exp(-e.deltaY * (e.ctrlKey ? .01 : .0015)), 0); clearTimeout(zoomT); zoomT = setTimeout(moved, 400); }, { passive: false }); // zoom around the pointer
+  // The picture follows the fingers. One finger drags it; two fingers drag, zoom and turn it together, around the point between them, so the spot under the fingers stays under the fingers.
+  // Picture units: its height is 1 and its width `ar`; one unit is `vh * z` screen pixels; the picture is turned by r around the middle of the window, which is the middle of the view.
+  const rot = (x, y, a) => [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a)];
+  const gesture = (i, m0, m1, ks, dr) => {
+    const { p, s, ar, r, z, cx, cy } = look(i), v = $('#view'), rc = v.getBoundingClientRect(), vx = rc.left + v.clientLeft + v.clientWidth / 2, vy = rc.top + v.clientTop + v.clientHeight / 2, sc = v.clientHeight * z;
+    const [qx, qy] = rot(m0.x - vx, m0.y - vy, -r), px = cx * ar + qx / sc, py = cy + qy / sc; // the spot of the picture under the fingers
+    const r2 = Math.atan2(Math.sin(r + dr), Math.cos(r + dr)), z2 = Math.max(minZoom(s, r2, ar), Math.min(ZMAX, z * ks)), sc2 = v.clientHeight * z2, [ux, uy] = rot(m1.x - vx, m1.y - vy, -r2), t = turned(s, z2, r2, ar);
+    pos[i] = { x: at((px - ux / sc2) / ar, t.bw), y: at(py - uy / sc2, t.bh), z: z2, f: p.f, r: r2 }; showCrop(); if (shots[i]) strip();
+  };
+  const hands = new Map(); let hand = null; // the fingers on the picture; hand: the state of a gesture with two
+  const mid = () => { const [a, b] = [...hands.values()]; return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; };
+  const apart = () => { const [a, b] = [...hands.values()]; return Math.hypot(a.x - b.x, a.y - b.y) || 1; };
+  const slant = () => { const [a, b] = [...hands.values()]; return Math.atan2(b.y - a.y, b.x - a.x); };
+  const TWIST = 2 * Math.PI / 180; // a pinch that only zooms does not turn by itself: the turn starts after a couple of degrees, then follows the fingers exactly
+  const grip = () => { hand = hands.size === 2 ? { m: mid(), d: apart(), a: slant(), tw: 0, used: 0 } : null; for (const f of hands.values()) { f.lx = f.x; f.ly = f.y; } };
+  $('#view').addEventListener('pointerdown', e => {
+    if (!canMove() || e.target.closest('.bt-tools,button,input') || hands.size >= 2) return;
+    hands.set(e.pointerId, { x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, on: false }); try { $('#view').setPointerCapture(e.pointerId); } catch {} grip();
+  });
+  $('#view').addEventListener('pointermove', e => {
+    const f = hands.get(e.pointerId); if (!f || !canMove()) return; f.x = e.clientX; f.y = e.clientY;
+    if (hands.size === 2) {
+      const m = mid(), d = apart(), a = slant(), da = Math.atan2(Math.sin(a - hand.a), Math.cos(a - hand.a));
+      hand.tw += da; const to = Math.sign(hand.tw) * Math.max(0, Math.abs(hand.tw) - TWIST);
+      gesture(aim, hand.m, m, Math.max(.5, Math.min(2, d / hand.d)), to - hand.used); hand.m = m; hand.d = d; hand.a = a; hand.used = to; f.on = true; return;
+    }
+    if (!f.on && Math.hypot(f.x - f.lx, f.y - f.ly) < 4) return; // a tap stays a tap
+    f.on = true; gesture(aim, { x: f.lx, y: f.ly }, { x: f.x, y: f.y }, 1, 0); f.lx = f.x; f.ly = f.y;
+  });
+  for (const type of ['pointerup', 'pointercancel']) $('#view').addEventListener(type, e => { const f = hands.get(e.pointerId); if (!f) return; hands.delete(e.pointerId); grip(); if (f.on) { dragged = performance.now(); moved(); } });
   $('#crop').addEventListener('keydown', e => { const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (!d || !canMove()) return; e.preventDefault(); move(aim, d[0] * .03, d[1] * .03); moved(); });
   draggable($('#strip'), e => { // in the frame the picture itself follows the finger
     const b = $('#strip').getBoundingClientRect(), k = frame.w / b.width, x = (e.clientX - b.left) * k, y = (e.clientY - b.top) * k, i = frame.slots.findIndex(s => x >= s.x && x <= s.x + s.w && y >= s.y && y <= s.y + s.h);
@@ -334,17 +363,19 @@
     if (!busy && sel !== i) choose(i);
     return (dx, dy) => { if (!shots[i] || finishing) return; const { s, ar, r, t } = look(i), u = t.w * ar / s.w * k, a = -dx * u, b = -dy * u; move(i, (a * Math.cos(r) + b * Math.sin(r)) / ar, -a * Math.sin(r) + b * Math.cos(r)); }; // the picture follows the finger, whatever its turn
   });
-  const showStill = (cv, i) => { const st = $('#still'); st.classList.toggle('flip', !!pos[i]?.f); st.width = cv.width; st.height = cv.height; st.getContext('2d').drawImage(cv, 0, 0); st.hidden = false; };
+  const showStill = (cv, i) => { const st = $('#still'), c = st.getContext('2d'); st.width = cv.width; st.height = cv.height; c.setTransform(1, 0, 0, 1, 0, 0); if (pos[i]?.f) { c.translate(cv.width, 0); c.scale(-1, 1); } c.drawImage(cv, 0, 0); st.hidden = false; }; // a mirrored picture is drawn mirrored
   const choose = i => { sel = i; picking = false; showStill(shots[i], i); paint(-1); }; // a finished picture, back in the large view to move, zoom or take again
   const paint = now => {
     const full = shots.every(Boolean);
     $('#strip').style.setProperty('--ar', frame.w / frame.h);
-    strip(); fitView(now >= 0 ? now : sel >= 0 ? sel : shots.findIndex(s => !s));
+    strip();
     $$('.bt-slot').forEach((b, i) => { b.disabled = busy || !shots[i]; b.classList.toggle('now', i === (now >= 0 ? now : sel)); });
-    $('#go').hidden = busy ? !answer : full; $('#redo').hidden = !answer && (busy || sel < 0); $('#cancel').disabled = busy && !answer; $('#reframe').hidden = busy || shots.some(Boolean); $('#finish').hidden = busy || !full; $('#bar-gallery').hidden = !REMOTE || busy || (full && sel < 0) || (!picking && sel < 0);
+    $('#go').hidden = busy ? !answer : full; $('#redo').hidden = !answer && (busy || sel < 0); $('#cancel').disabled = busy && !answer; $('#reframe').hidden = busy || shots.some(Boolean); $('#finish').hidden = busy || !full; $('#gallery').hidden = !REMOTE || busy || !!answer || (full && sel < 0) || (!picking && sel < 0);
     $('#shutter').hidden = busy || !!answer || $('#go').hidden || (REMOTE && !picking) || !$('#still').hidden; // the shutter is the big button, when the camera is live and a picture can be taken
-    $('#go').textContent = answer ? 'Lanjut' : REMOTE ? (picking ? 'Pakai kamera' : 'Lanjut') : shots.some(Boolean) ? 'Lanjut foto' : 'Mulai foto'; $('#redo').textContent = REMOTE && !answer ? 'Ulang kamera' : 'Ulang';
-    $('#tip').textContent = answer ? `Foto ${now + 1} dari ${shots.length}. Geser atau zoom kalau belum pas.` : busy ? `Foto ${now + 1} dari ${shots.length}` : sel >= 0 ? (REMOTE ? `Foto ${sel + 1}. Geser, zoom, atau ganti: ulang pakai kamera atau ambil dari galeri.` : `Foto ${sel + 1}. Geser, zoom, atau ulang. Ketuk foto lain di frame untuk mengaturnya.`) : shots.some(Boolean) ? (REMOTE ? (picking ? `Foto ${shots.findIndex(x => !x) + 1}: pakai kamera atau ambil dari galeri. Ketuk foto di frame untuk mengaturnya.` : 'Ketuk foto di frame untuk mengaturnya, atau lanjut.') : 'Ketuk foto di frame untuk mengaturnya, atau lanjut.') : REMOTE ? `${shots.length} foto. Pakai kamera (hitungan 3 detik tiap foto) atau ambil dari galeri HP-mu.` : `${shots.length} foto, hitungan 3 detik tiap foto. Lihat ke kamera.`;
+    if (REMOTE && picking && !answer && !busy) $('#go').hidden = true; // remote: camera or gallery are the two round buttons on the camera, no bar button
+    $('#go').textContent = answer ? 'Lanjut' : REMOTE ? 'Lanjut' : shots.some(Boolean) ? 'Lanjut foto' : 'Mulai foto'; $('#redo').textContent = REMOTE && !answer ? 'Ulang kamera' : 'Ulang';
+    $('#tip').textContent = answer ? `Foto ${now + 1} dari ${shots.length}. Geser atau zoom kalau belum pas.` : busy ? `Foto ${now + 1} dari ${shots.length}` : sel >= 0 ? (REMOTE ? `Foto ${sel + 1}. Geser, zoom, atau ganti: ulang pakai kamera atau ambil dari galeri.` : `Foto ${sel + 1}. Geser, zoom, atau ulang. Ketuk foto lain di frame untuk mengaturnya.`) : shots.some(Boolean) ? (REMOTE ? (picking ? `Foto ${shots.findIndex(x => !x) + 1}: ambil dengan tombol kamera, atau pilih dari galeri. Ketuk foto di frame untuk mengaturnya.` : 'Ketuk foto di frame untuk mengaturnya, atau lanjut.') : 'Ketuk foto di frame untuk mengaturnya, atau lanjut.') : REMOTE ? `${shots.length} foto. Ketuk Lanjut, lalu ambil dengan kamera (hitungan 3 detik tiap foto) atau pilih dari galeri HP-mu.` : `${shots.length} foto, hitungan 3 detik tiap foto. Lihat ke kamera.`;
+    fitView(now >= 0 ? now : sel >= 0 ? sel : shots.findIndex(s => !s)); // last: the bar under the picture has its final height only now
   };
   async function toShoot(f, left, draft) {
     frame = f; busy = timeUp = quit = false; sel = -1; answer = null; until = Date.now() + left;
@@ -417,7 +448,7 @@
     if (quit) return; if (timeUp) finish(); else if (redoing >= 0) choose(redoing); else if (shots.every(Boolean)) choose(list.at(-1)); else paint(-1);
   };
   // remote: pictures from the phone's own gallery instead of the camera. A picture is kept whole, like a camera picture, and can be moved and zoomed in the frame. They fill the empty slots in order, or replace the one picked in the frame. They have no live clip: the live version shows them still.
-  $('#bar-gallery').addEventListener('click', () => { if (!busy && !timeUp) $('#photo-file').click(); });
+  $('#gallery').addEventListener('click', () => { if (!busy && !timeUp) $('#photo-file').click(); });
   $('#photo-file').addEventListener('change', async e => {
     const files = [...e.target.files].filter(f => f.type.startsWith('image/')); e.target.value = '';
     if (!files.length || busy || timeUp || !frame) return;
@@ -589,7 +620,8 @@
     try {
       const id = ses.id; clearInterval(clockT); quit = true; answer?.(false);
       await tx(['drafts'], 'readwrite', t => { t.objectStore('drafts').delete(id); }).catch(() => {});
-      call('done', { body: { id, empty: true } }).catch(() => {}); // no connection: scanning the pass again continues this session
+      const closed = call('done', { body: { id, empty: true } }).catch(() => {}); // no connection: scanning the pass again continues this session
+      if (REMOTE) await closed; // the remote looks at the server for its ticket next: wait until the session is closed there, or it finds it still running and walks back into it (the second cancel)
       toScan(); scanSay('idle', 'Sesi dibatalkan');
     } finally { quitting = false; }
   });
@@ -874,8 +906,8 @@
     const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
   });
   if (REMOTE) {
-    $('#quit-p').textContent = 'Foto di sesi ini dihapus. Tiketmu masih bisa dipakai lagi.';
     $('#done-t').textContent = 'Fotomu sudah jadi'; $('#open-mine').hidden = false;
+    $('#quit-p').textContent = 'Foto di sesi ini dihapus. Tiketmu masih bisa dipakai lagi.';
     document.title = 'Photobooth remote · IKOBASIK 4.0';
     fetch('/api/config').then(r => r.json()).then(c => {
       $('#buy-code').closest('.field').hidden = c.voucherOn === false; price = c.boothPrice; autoPay = !!c.autoPay; $('#buy').classList.toggle('auto', autoPay);
