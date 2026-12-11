@@ -363,12 +363,13 @@
   });
   const showStill = (cv, i) => { const st = $('#still'), c = st.getContext('2d'); st.width = cv.width; st.height = cv.height; c.setTransform(1, 0, 0, 1, 0, 0); if (pos[i]?.f) { c.translate(cv.width, 0); c.scale(-1, 1); } c.drawImage(cv, 0, 0); st.hidden = false; }; // a mirrored picture is drawn mirrored
   const choose = i => { sel = i; picking = false; showStill(shots[i], i); paint(-1); }; // a finished picture, back in the large view to move, zoom or take again
+  let hinted = false;
   const paint = now => {
     const full = shots.every(Boolean);
     $('#strip').style.setProperty('--ar', frame.w / frame.h);
     strip();
     $$('.bt-slot').forEach((b, i) => { b.disabled = busy || !shots[i]; b.classList.toggle('now', i === (now >= 0 ? now : sel)); });
-    $('#go').hidden = busy ? !answer : full; $('#redo').hidden = !answer && (busy || sel < 0); $('#cancel').disabled = busy && !answer; $('#reframe').hidden = busy || shots.some(Boolean); $('#finish').hidden = busy || !full; $('#gallery').hidden = !REMOTE || busy || !!answer || (full && sel < 0) || (!picking && sel < 0);
+    $('#go').hidden = busy ? !answer : full; $('#redo').hidden = !answer && (busy || sel < 0); $('#cancel').disabled = busy && !answer; $('#reframe').hidden = busy || shots.some(Boolean); if (!$('#reframe').hidden && !hinted) { hinted = true; const b = $('#reframe'); setTimeout(() => { b.classList.add('hint'); setTimeout(() => b.classList.remove('hint'), 3500); }, 600); } // the first time, the icon says what it does $('#finish').hidden = busy || !full; $('#gallery').hidden = !REMOTE || busy || !!answer || (full && sel < 0) || (!picking && sel < 0);
     $('#shutter').hidden = busy || !!answer || $('#go').hidden || (REMOTE && !picking) || !$('#still').hidden; // the shutter is the big button, when the camera is live and a picture can be taken
     if (REMOTE && picking && !answer && !busy) $('#go').hidden = true; // remote: camera or gallery are the two round buttons on the camera, no bar button
     $('#go').textContent = answer ? 'Lanjut' : REMOTE ? 'Lanjut' : shots.some(Boolean) ? 'Lanjut foto' : 'Mulai foto'; $('#redo').textContent = REMOTE && !answer ? 'Ulang kamera' : 'Ulang';
