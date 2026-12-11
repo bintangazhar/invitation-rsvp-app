@@ -436,7 +436,7 @@
     return strip;
   };
   /* Encode clips at normal speed to keep the live version quick; 20 fps keeps the frames smooth while reducing work on mobile devices. */
-  const RATE = 1; let slowOk = !!window.VideoEncoder, stalls = 0;
+  let slowOk = !!window.VideoEncoder, stalls = 0;
   const slowConfig = async (width, height, framerate) => {
     if (!slowOk) return null;
     try {
@@ -454,7 +454,7 @@
     const copy = document.createElement('canvas'), cc = copy.getContext('2d', { willReadFrequently: true }); copy.width = config.width; copy.height = config.height;
     try {
       enc.configure(config);
-      const t0 = performance.now(), deadline = t0 + 12_000, FPS = config.framerate, total = Math.round(ms / 1000 * FPS);
+      const t0 = performance.now(), deadline = t0 + (rate ? ms / rate + 7000 : 12_000), FPS = config.framerate, total = Math.round(ms / 1000 * FPS);
       for (let i = 0, key = -99; i < total;) {
         if (performance.now() >= deadline) throw new Error('encoder time limit');
         paintAt(i / FPS);
@@ -509,6 +509,10 @@
         }
       };
       paintAt(0); const config = await slowConfig(cv.width, cv.height, fps);
+      // One frame must be drawn within 1/30 s or frames get skipped and the motion judders. A heavy frame on a slow machine therefore plays the
+      // clips slower while it is written (the video is still 5 seconds, 30 fps): the time it takes to draw one frame, read back, sets the pace.
+      let cost = 0; for (let i = 1; i <= 4; i++) { const a = performance.now(); paintAt(i * .37); cv.getContext('2d').getImageData(0, 0, 1, 1); cost = Math.max(cost, performance.now() - a); }
+      const RATE = cost < 24 ? 1 : cost < 48 ? .5 : .25;
       if (config) vids.forEach(v => { v.playbackRate = RATE; });
       await Promise.all(vids.map(v => v.play()));
       if (config) return await encodeSlow(cv, paintAt, config, LIVE_MS, RATE, fps * 2);
