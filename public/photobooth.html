@@ -9,7 +9,7 @@
 <link rel="icon" href="favicon.svg?v=1" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@400;500;700;900&family=Space+Grotesk:wght@400;500;600;700&family=Silkscreen&family=Pacifico&display=swap">
-<link rel="stylesheet" href="styles.css?v=41a0550898">
+<link rel="stylesheet" href="styles.css?v=804be57f55">
 <link rel="stylesheet" href="photobooth.css">
 </head>
 <body class="booth">
@@ -44,18 +44,19 @@
       <h1 class="plate bt-title"><svg class="pl-cam" viewBox="0 0 16 13" shape-rendering="crispEdges" aria-hidden="true"><path fill="#16131C" d="M5 0h6v1h1v1h3v1h1v9h-1v1H1v-1H0V3h1V2h3V1h1z"/><path fill="#F4F6FA" d="M5 1h6v1h1v1h3v2H1V3h3V2h1z"/><path fill="#FF3EA5" d="M1 5h14v7H1z"/><path fill="#16131C" d="M6 4h4v1h1v1h1v4h-1v1h-1v1H6v-1H5v-1H4V6h1V5h1z"/><path fill="#A8E9FF" d="M6 5h4v1h1v4h-1v1H6v-1H5V6h1z"/><path fill="#fff" d="M6 6h2v2H6z"/><path class="pl-led" fill="#D8FFB0" d="M13 3h1v1h-1z"/></svg><span class="pl-n">IKOBASIK 4.0</span><span class="pl-t">PHOTOBOOTH REMOTE</span></h1>
       <p>Tak bise datang, ke? Tetap bise ikut foto dari HP kamu pakai frame yang gokil dari IKOBASIK 4.0. Fotomu masuk galeri bareng yang hadir, yuhuu!</p>
       <button type="button" class="pill bt-camchk" id="cam-check">Cek kamera dulu</button>
-      <ol class="bt-steps"><li><b class="js-price">Rp10.000</b> satu sesi</li><li><b>5 menit</b> pilih frame</li><li><b>5 menit</b> sesi potret</li></ol>
+      <ol class="bt-steps"><li><b class="js-price">Rp10.000</b> per satu sesi</li><li><b>5 menit</b> pilih frame</li><li><b>5 menit</b> sesi potret</li></ol>
       <p class="bt-had" id="had" hidden>Sesimu sudah selesai. <a id="had-link" href="/galeri">Buka fotomu</a>, atau beli satu sesi lagi.</p>
     </div>
     <form class="panel bt-buy" id="buy" novalidate>
       <div class="panel-bar"><span class="pix">bayar_sesi.exe</span><span><i></i><i></i><i></i></span></div>
       <div class="panel-body">
-        <div><div class="pix muted">Total bayar</div><div class="pay-sum js-price">Rp10.000</div></div>
+        <div class="js-paid"><div class="pix muted">Total bayar</div><div class="pay-sum js-price">Rp10.000</div></div>
         <img class="pay-qr js-manual" id="buy-qr" src="assets/qris-remote.jpg?v=2" width="770" height="910" alt="Kode QRIS untuk membayar sesi photobooth">
         <button type="button" class="pill js-manual" id="buy-save">Simpan gambar QRIS</button>
         <p class="ci-note muted js-manual">Simpan gambarnya, lalu pilih dari galeri di menu scan QRIS aplikasi bank atau e-wallet kamu. Isi nominalnya sesuai total di atas.</p>
         <div class="field"><label class="pix muted" for="buy-name">Nama kamu</label><input id="buy-name" autocomplete="name" maxlength="60" aria-describedby="buy-err"></div>
         <div class="field"><label class="pix muted" for="buy-phone">Nomor HP (opsional)</label><input id="buy-phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="08xxxxxxxxxx" aria-describedby="buy-err"></div>
+        <div class="field"><label class="pix muted" for="buy-code">Kode voucher (opsional)</label><input id="buy-code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="40" aria-describedby="buy-err"></div>
         <div class="pix muted js-manual">Bukti bayar</div>
         <img class="pay-proof js-manual" id="buy-img" alt="Bukti bayar yang dipilih" hidden>
         <button type="button" class="pill rcp nudge js-manual" id="buy-pick"><span class="rcpt" aria-hidden="true"><svg width="32" height="32" viewBox="0 0 32 32" stroke="#16131C" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round">
@@ -74,6 +75,7 @@
           <p class="bt-wait" id="order-st" role="status">Menunggu pembayaran…</p>
           <button type="button" class="pill" id="order-x">Batal</button>
         </div>
+        <p class="bt-vok" id="buy-vok" role="status" hidden>Kode voucher valid, sesi ini gratis.</p>
         <div class="err" id="buy-err" role="alert"></div>
         <button class="btn" type="submit" id="buy-go">Bayar &amp; mulai</button>
       </div>
@@ -123,7 +125,7 @@
 
   <section class="scr s-shoot" id="s-shoot" tabindex="-1" aria-label="Ambil foto" hidden>
     <div class="bt-live">
-      <div class="bt-view" id="view"><video id="v-shot" playsinline muted aria-label="Kamera foto"></video><canvas id="still" hidden></canvas><div class="bt-crop" id="crop" tabindex="0" role="group" aria-label="Bagian foto yang masuk frame. Geser atau pakai tombol panah." hidden></div><div class="bt-tools"><button type="button" class="bt-flip js-flip" aria-label="Balik kamera" title="Balik kamera" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><path d="M9.5 12.5a3 3 0 0 1 5-1.5M14.5 14.5a3 3 0 0 1-5 1.5"/><path d="M14.5 9v2h-2M9.5 17v-2h2"/></svg></button><button type="button" class="bt-mirror js-mirror" aria-pressed="true" aria-label="Mirror kamera" title="Mirror kamera"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18" stroke-dasharray="2 2.5"/><path d="M9 7 3 17h6z"/><path d="M15 7l6 10h-6z"/></svg></button></div><div class="bt-zoom" id="zoom" role="group" aria-label="Zoom" hidden><button type="button" data-z="-1" aria-label="Zoom out" title="Zoom out"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button><button type="button" data-z="0" aria-label="Reset" title="Reset"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5v5h5M4.6 10A8 8 0 1 1 4 13.5"/></svg></button><button type="button" data-z="1" aria-label="Zoom in" title="Zoom in"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></div><div class="bt-count" id="count" aria-live="assertive"></div><div class="bt-flash" id="flash"></div><div class="cam-off" id="shot-off"><p></p><button type="button" class="pill js-cam" hidden>Coba lagi</button></div></div>
+      <div class="bt-view" id="view"><video id="v-shot" playsinline muted aria-label="Kamera foto"></video><canvas id="still" hidden></canvas><div class="bt-crop" id="crop" tabindex="0" role="group" aria-label="Bagian foto yang masuk frame. Geser atau pakai tombol panah." hidden></div><div class="bt-tools"><button type="button" class="bt-flip bt-photo" id="pick-photo" aria-label="Pilih foto dari galeri" title="Pilih foto dari galeri" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-4.5 3.5 3 3-2.5L20 16"/></svg></button><input type="file" id="photo-file" accept="image/*" multiple hidden><button type="button" class="bt-flip js-flip" aria-label="Balik kamera" title="Balik kamera" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><path d="M9.5 12.5a3 3 0 0 1 5-1.5M14.5 14.5a3 3 0 0 1-5 1.5"/><path d="M14.5 9v2h-2M9.5 17v-2h2"/></svg></button><button type="button" class="bt-mirror js-mirror" aria-pressed="true" aria-label="Mirror kamera" title="Mirror kamera"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18" stroke-dasharray="2 2.5"/><path d="M9 7 3 17h6z"/><path d="M15 7l6 10h-6z"/></svg></button></div><div class="bt-zoom" id="zoom" role="group" aria-label="Zoom" hidden><button type="button" data-z="-1" aria-label="Zoom out" title="Zoom out"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button><button type="button" data-z="0" aria-label="Reset" title="Reset"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5v5h5M4.6 10A8 8 0 1 1 4 13.5"/></svg></button><button type="button" data-z="1" aria-label="Zoom in" title="Zoom in"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></div><div class="bt-count" id="count" aria-live="assertive"></div><div class="bt-flash" id="flash"></div><div class="cam-off" id="shot-off"><p></p><button type="button" class="pill js-cam" hidden>Coba lagi</button></div></div>
       <div class="bt-bar"><p id="tip" role="status"></p><button type="button" class="btn alt" id="reframe" hidden>Ganti frame</button><button type="button" class="btn alt" id="redo" hidden>Ulang</button><button type="button" class="btn" id="go">Mulai foto</button><button type="button" class="btn alt" id="finish" hidden>Selesai</button></div>
       <label class="bt-pick js-pick" id="pick" hidden><span class="pix">Kamera</span><select class="js-sel" data-cam="shot"></select></label>
     </div>
@@ -137,6 +139,7 @@
       <a class="bt-qr" id="qr" target="_blank" aria-label="Buka fotomu di galeri"></a>
       <button type="button" class="btn js-remote" id="dl-mine"><span class="disk" aria-hidden="true"><svg width="32" height="32" viewBox="0 0 32 32" stroke="#16131C" stroke-width="1.5" stroke-linejoin="round"><path d="M3 2h22l5 5v22a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1z" fill="#A8E9FF"/><path d="M8 2h15v10H8z" fill="#16131C"/><g class="disk-s"><path d="M8 2h13v10H8z" fill="#F4F6FA"/><path d="M15.5 4h3v6h-3z" fill="#16131C" stroke="none"/></g><path d="M6 17h20v13H6z" fill="#fff"/><g stroke="#FF3EA5" stroke-width="2"><path class="disk-l" d="M9 21h14"/><path class="disk-l" d="M9 25.5h14"/></g></svg></span><span class="lbl">Download foto</span></button>
       <a class="btn alt" id="open-mine" href="/galeri" hidden>Buka galeri</a>
+      <button type="button" class="pill js-remote" id="copy-mine">Salin tautan fotoku</button>
       <p class="js-remote bt-mine" id="mine-hint"></p>
       <p id="up" role="status"></p>
       <button type="button" class="btn" id="close">Selesai</button>
@@ -177,7 +180,7 @@
 </dialog>
 <div class="toast" id="toast" role="status"></div>
 
-<script src="vendor/qrcode.js?v=41a0550898"></script>
+<script src="vendor/qrcode.js?v=804be57f55"></script>
 <script src="photobooth-frames.js"></script>
 <script src="photobooth.js"></script>
 </body>

@@ -313,7 +313,7 @@
     $('#strip').style.setProperty('--ar', frame.w / frame.h);
     strip(); fitView(now >= 0 ? now : sel >= 0 ? sel : shots.findIndex(s => !s));
     $$('.bt-slot').forEach((b, i) => { b.disabled = busy || !shots[i]; b.classList.toggle('now', i === (now >= 0 ? now : sel)); });
-    $('#go').hidden = busy ? !answer : full; $('#redo').hidden = !answer && (busy || sel < 0); $('#cancel').disabled = busy && !answer; $('#reframe').hidden = busy || shots.some(Boolean); $('#finish').hidden = busy || !full;
+    $('#go').hidden = busy ? !answer : full; $('#redo').hidden = !answer && (busy || sel < 0); $('#cancel').disabled = busy && !answer; $('#reframe').hidden = busy || shots.some(Boolean); $('#finish').hidden = busy || !full; $('#pick-photo').hidden = busy || (full && sel < 0);
     $('#go').textContent = answer ? 'Lanjut' : shots.some(Boolean) ? 'Lanjut foto' : 'Mulai foto';
     $('#tip').textContent = answer ? `Foto ${now + 1} dari ${shots.length}. Geser atau zoom kalau belum pas.` : busy ? `Foto ${now + 1} dari ${shots.length}` : sel >= 0 ? `Foto ${sel + 1}. Geser, zoom, atau ulang. Ketuk foto lain di frame untuk mengaturnya.` : shots.some(Boolean) ? 'Ketuk foto di frame untuk mengaturnya, atau lanjut.' : `${shots.length} foto, hitungan 3 detik tiap foto. Lihat ke kamera.`;
   };
@@ -384,6 +384,30 @@
     } finally { busy = false; answer = null; $('#count').textContent = ''; $('#still').hidden = true; }
     if (quit) return; if (timeUp) finish(); else if (shots.every(Boolean)) choose(list.at(-1)); else paint(-1);
   };
+  // remote: pictures from the phone's own gallery instead of the camera. A picture is cut to 3:2 like a camera picture (a tall one a little above its middle,
+  // where faces usually are). They fill the empty slots in order, or replace the one picked in the frame. They have no live clip: the live version shows them still.
+  $('#pick-photo').addEventListener('click', () => { if (!busy && !timeUp) $('#photo-file').click(); });
+  $('#photo-file').addEventListener('change', async e => {
+    const files = [...e.target.files].filter(f => f.type.startsWith('image/')); e.target.value = '';
+    if (!files.length || busy || timeUp || !frame) return;
+    const slots = sel >= 0 ? [sel] : shots.map((s, i) => s ? -1 : i).filter(i => i >= 0), n = Math.min(files.length, slots.length); let bad = 0;
+    busy = true; paint(-1);
+    try {
+      for (let k = 0; k < n; k++) {
+        const i = slots[k];
+        try {
+          const b = await createImageBitmap(files[k]), w = Math.round(Math.min(b.width, b.height * RAW)), h = Math.round(w / RAW), cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+          cv.getContext('2d').drawImage(b, -Math.round((b.width - w) / 2), -Math.round((b.height - h) * (b.height > b.width ? .35 : .5))); b.close();
+          shots[i] = cv; pos[i] = { x: .5, y: .5, z: 1 }; clips[i] = null; blobs[i] = await jpeg(cv, .92);
+        } catch { bad++; }
+      }
+      await saveDraft().catch(() => toast('Foto belum tersimpan di perangkat, jangan tutup halaman ini'));
+    } finally { busy = false; }
+    if (bad) toast(bad === n ? 'Fotonya tidak bisa dibuka, coba foto lain' : `${bad} foto tidak bisa dibuka`);
+    else if (files.length > n) toast(`Frame ini hanya muat ${slots.length} foto, sisanya tidak dipakai`);
+    const last = slots.slice(0, n).filter(i => shots[i]).at(-1);
+    if (last !== undefined && (sel >= 0 || shots.every(Boolean))) choose(last); else paint(-1);
+  });
   $('#go').addEventListener('click', () => { if (answer) answer(false); else shoot(shots.map((s, i) => s ? -1 : i).filter(i => i >= 0)); });
   $('#redo').addEventListener('click', () => { if (answer) answer(true); else if (sel >= 0) shoot([sel]); });
   $('#strip').addEventListener('click', e => { const b = e.target.closest('.bt-slot'); if (!b || b.disabled || performance.now() - dragged < 300) return; if (e.target.closest('span')) shoot([+b.dataset.i]); else choose(+b.dataset.i); });
@@ -541,7 +565,7 @@
       const link = `${location.origin}/galeri#${g.id}`; $('#open-mine').href = link;
       if (REMOTE) {
         const t = JSON.parse(store.get('ticket') || 'null');
-        $('#mine-hint').textContent = t ? `Mau buka di HP lain? Masuk galeri pakai nama ${t.name} dan nomor tiket ${t.no}.` : '';
+        $('#mine-hint').textContent = 'Simpan tautan fotomu. Siapa pun yang punya tautan ini bisa membuka fotomu, jadi jangan dibagikan sembarangan.';
         $('#up').textContent = 'Mengupload fotomu…'; show('done'); pump(); makeLives(); $('#close').textContent = 'Selesai'; return; }
       const qr = qrcode(0, 'M'); $('#qr').href = link; qr.addData(link); qr.make(); $('#qr').innerHTML = qr.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
       $('#up').textContent = 'Mengupload fotomu…';
@@ -740,12 +764,37 @@
     $('#buy-err').textContent = 'Pembayaran otomatis lagi bermasalah. Bayar ke QRIS di atas, lalu upload bukti bayarnya ya.'; toast('Pembayaran otomatis lagi bermasalah, pakai upload bukti dulu ya');
     $('#buy-qr').scrollIntoView({ block: 'start', behavior: 'smooth' });
   };
+  // a valid voucher code: nothing to pay, so the button and the form say so (checked on the server a moment after typing stops)
+  const goText = () => $('#buy').classList.contains('free') ? 'Mulai gratis' : 'Bayar & mulai';
+  let vcT = 0;
+  const vcFree = on => { $('#buy').classList.toggle('free', on); $('#buy-vok').hidden = !on; $('#buy-go').textContent = goText(); };
+  $('#buy-code').addEventListener('input', () => {
+    clearTimeout(vcT); const code = $('#buy-code').value.trim(); vcFree(false); if (!code) return;
+    vcT = setTimeout(async () => {
+      try {
+        const r = await fetch('/api/booth/voucher/check', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code }) });
+        const d = await r.json().catch(() => ({}));
+        if ($('#buy-code').value.trim() === code) vcFree(r.ok && !!d.ok);
+      } catch {}
+    }, 450);
+  });
   $('#buy').addEventListener('submit', async e => {
     e.preventDefault();
     const name = $('#buy-name').value.trim().replace(/\s+/g, ' '), phone = $('#buy-phone').value.trim(), err = $('#buy-err');
     if (name.length < 2) { err.textContent = 'Isi nama kamu dulu'; $('#buy-name').focus(); return; }
     if (phone && phone.replace(/\D/g, '').length < 8) { err.textContent = 'Nomor HP belum benar, atau kosongkan saja'; $('#buy-phone').focus(); return; }
     await config;
+    const code = $('#buy-code').value.trim();
+    if (code) { // a voucher: a free session, nothing to pay
+      err.textContent = ''; const btn = $('#buy-go'); btn.disabled = true; btn.textContent = 'Mengecek kode…';
+      try {
+        const r = await fetch('/api/booth/voucher', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, phone, code }) });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok) err.textContent = d.error || 'Gagal, coba lagi';
+        else { store.set('name', name); store.set('phone', phone || null); $('#buy-code').value = ''; ticketIn(d); }
+      } catch { err.textContent = 'Koneksi gagal, coba lagi'; }
+      btn.disabled = false; btn.textContent = goText(); return;
+    }
     if (autoPay) {
       err.textContent = ''; const btn = $('#buy-go'); btn.disabled = true; btn.textContent = 'Menyiapkan QRIS…';
       try {
@@ -755,7 +804,7 @@
         else if (!r.ok) err.textContent = d.error || 'Gagal, coba lagi';
         else { store.set('name', name); store.set('phone', phone || null); const o = { ...d, base: price }; store.set('order', JSON.stringify(o)); showOrder(o); }
       } catch (x) { if (x.name === 'TimeoutError') manualPay(); else err.textContent = 'Koneksi gagal, coba lagi'; }
-      btn.disabled = false; btn.textContent = 'Bayar & mulai'; return;
+      btn.disabled = false; btn.textContent = goText(); return;
     }
     if (!proof) { err.textContent = 'Upload bukti bayarnya dulu ya'; return; }
     err.textContent = ''; const btn = $('#buy-go'); btn.disabled = true; btn.textContent = 'Mengecek bukti bayar…';
@@ -765,9 +814,14 @@
       if (!r.ok) { if (data.badProof) proofSet(''); err.textContent = data.error || 'Gagal, coba lagi'; }
       else { store.set('name', name); store.set('phone', phone || null); ticketIn(data); }
     } catch { err.textContent = 'Koneksi gagal, coba lagi'; }
-    btn.disabled = false; btn.textContent = 'Bayar & mulai';
+    btn.disabled = false; btn.textContent = goText();
   });
   /* photobooth remote: the picture straight from this phone, before the upload is even done (on an iPhone through the share sheet, so it lands in Photos) */
+  $('#copy-mine').addEventListener('click', async () => {
+    const link = $('#open-mine').href; let ok = false;
+    try { await navigator.clipboard.writeText(link); ok = true; } catch { try { const i = document.createElement('input'); i.value = link; document.body.append(i); i.select(); ok = document.execCommand('copy'); i.remove(); } catch {} }
+    toast(ok ? 'Tautan fotomu disalin' : link);
+  });
   $('#dl-mine').addEventListener('click', async () => {
     if (!resultBlob) return;
     const f = new File([resultBlob], `IKOBASIK_photobooth_${(ses?.name || JSON.parse(store.get('ticket') || '{}').name || 'foto').replace(/[^\p{L}\p{N}]+/gu, '_')}.${resultBlob.type === 'image/png' ? 'png' : 'jpg'}`, { type: resultBlob.type });
@@ -780,7 +834,7 @@
     $('#done-t').textContent = 'Fotomu sudah jadi'; $('#open-mine').hidden = false;
     document.title = 'Photobooth remote · IKOBASIK 4.0';
     fetch('/api/config').then(r => r.json()).then(c => {
-      price = c.boothPrice; autoPay = !!c.autoPay; $('#buy').classList.toggle('auto', autoPay);
+      $('#buy-code').closest('.field').hidden = c.voucherOn === false; price = c.boothPrice; autoPay = !!c.autoPay; $('#buy').classList.toggle('auto', autoPay);
       $$('.js-price').forEach(el => { el.textContent = c.boothPrice ? rupiah(c.boothPrice) : 'Tutup'; });
       if (!c.boothPrice) { $('#buy-go').disabled = true; $('#buy-err').textContent = 'Photobooth remote sedang tutup.'; }
     }).catch(() => {}).finally(cfgOk);

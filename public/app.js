@@ -753,7 +753,7 @@
     $('#mg-date').value = config.start.slice(0, 10); $('#mg-time').value = time12(config.start.slice(11, 16));
     $('#mg-dl').value = config.deadline; $('#mg-dress').value = config.dresscode; $('#mg-outfit').value = (config.outfit || []).join(', ');
     adHtm = config.htm; adList();
-    if (!door) rmLoad();
+    if (!door) { rmLoad(); vcLoad(); }
   };
   /* photobooth remote (src/booth.js): paid sessions from people's own phones. Approving puts the pictures in the shared gallery. */
   let tickets = [];
@@ -768,6 +768,22 @@
     }).join('') : '<li class="mg-empty">Belum ada yang beli sesi.</li>';
   };
   $('#rm-link').textContent = location.host + '/remote';
+  // voucher codes: a free session each time one is used
+  const vcShow = list => { $('#vc-list').innerHTML = list.length ? list.map(c => `<li class="arow"><span class="arow-i"><div class="arow-n">${esc(c)}</div></span><button type="button" class="pill" data-code="${esc(c)}" aria-label="Hapus kode ${esc(c)}">Hapus</button></li>`).join('') : '<li class="mg-empty">Belum ada kode voucher.</li>'; };
+  const vcLoad = async () => { try { const d = await api('/api/booth/vouchers'); vcShow(d.vouchers); $('#vc-on').checked = d.on; } catch {} };
+  $('#vc-on').addEventListener('change', async e => {
+    try { await api('/api/booth/vouchers', 'PUT', { on: e.target.checked }); toast(e.target.checked ? 'Kolom voucher tampil' : 'Kolom voucher disembunyikan'); }
+    catch (x) { e.target.checked = !e.target.checked; toast(x.message); }
+  });
+  $('#vc-add').addEventListener('click', async () => {
+    const code = $('#vc-code').value.trim(); if (!code) return; $('#vc-err').textContent = '';
+    try { vcShow((await api('/api/booth/vouchers', 'POST', { code })).vouchers); $('#vc-code').value = ''; } catch (x) { $('#vc-err').textContent = x.message; }
+  });
+  $('#vc-code').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('#vc-add').click(); } });
+  $('#vc-list').addEventListener('click', async e => {
+    const b = e.target.closest('button'); if (!b || !confirm(`Hapus kode ${b.dataset.code}?`)) return;
+    try { vcShow((await api('/api/booth/vouchers', 'DELETE', { code: b.dataset.code })).vouchers); } catch (x) { toast(x.message); }
+  });
   let adHtm = 0;
   const adList = () => {
     $('#mg-count').textContent = `${guests.length} RSVP`;

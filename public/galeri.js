@@ -17,7 +17,7 @@
     if (!p) { $('#login').hidden = false; return; }
     if (!list.length) $('#msg').textContent = 'Memuat foto…';
     let r, data = {};
-    try { r = await fetch('/api/galeri', { method: 'POST', body: JSON.stringify(p.key ? { key: p.key } : { no: /^r/i.test(p.no) ? p.no : Number(p.no), name: p.name }) }); data = await r.json(); } catch {}
+    try { r = await fetch('/api/galeri', { method: 'POST', body: JSON.stringify(p.key ? { key: p.key } : { no: Number(p.no), name: p.name }) }); data = await r.json(); } catch {}
     if (!r || r.status >= 500) { $('#msg').textContent = 'Galeri gagal dimuat. Cek internetmu, lalu muat ulang halaman ini.'; return; }
     if (!r.ok) { try { localStorage.removeItem(p.key ? 'ikb-booth-remote' : 'ikb-galeri'); } catch {} $('#msg').textContent = ''; $('#login').hidden = false; if (typed) $('#err').textContent = data.error; return; }
     $('#login').hidden = true; list = data.sessions;
@@ -28,7 +28,8 @@
   let typed = false;
   $('#login').addEventListener('submit', e => {
     e.preventDefault(); const name = $('#name').value.trim().replace(/\s+/g, ' '), raw = $('#no').value.trim(), n = parseInt(raw.replace(/\D/g, ''), 10), no = /^r/i.test(raw) && n ? 'R' + n : n; // a day pass number, or R01 for a ticket of the photobooth remote
-    if (name.length < 2 || !no) { $('#err').textContent = 'Isi nama dan nomor pass atau tiket'; return; }
+    if (/^r/i.test(raw)) { $('#err').textContent = 'Foto photobooth remote dibuka lewat tautan fotomu (dari layar hasil), bukan dengan nomor tiket.'; return; }
+    if (name.length < 2 || !no) { $('#err').textContent = 'Isi nama dan nomor pass'; return; }
     $('#err').textContent = ''; typed = true; try { localStorage.setItem('ikb-galeri', JSON.stringify({ no, name })); } catch {}
     load();
   });

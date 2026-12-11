@@ -9,7 +9,7 @@
 <link rel="icon" href="favicon.svg?v=1" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@400;500;700;900&family=Space+Grotesk:wght@400;500;600;700&family=Silkscreen&display=swap">
-<link rel="stylesheet" href="styles.css?v=41a0550898">
+<link rel="stylesheet" href="styles.css?v=804be57f55">
 <link rel="stylesheet" href="galeri.css">
 </head>
 <body class="gal">
@@ -26,9 +26,9 @@
   <form class="panel gl-login" id="login" novalidate hidden>
     <div class="panel-bar"><span class="pix">buka_galeri.exe</span><span><i></i><i></i><i></i></span></div>
     <div class="panel-body">
-      <p>Galeri ini untuk tamu yang punya day pass atau tiket photobooth remote. Nomornya ada di day pass kamu, atau R01, R02, … untuk tiket remote.</p>
+      <p>Galeri ini untuk tamu yang punya day pass. Nomornya ada di day pass kamu. Foto photobooth remote dibuka lewat tautan fotomu.</p>
       <div class="field"><label class="pix muted" for="name">Nama</label><input id="name" autocomplete="name" maxlength="80"></div>
-      <div class="field"><label class="pix muted" for="no">Nomor pass atau tiket</label><input id="no" maxlength="6" placeholder="001 atau R01" autocapitalize="characters"></div>
+      <div class="field"><label class="pix muted" for="no">Nomor pass</label><input id="no" maxlength="6" placeholder="001" inputmode="numeric"></div>
       <div class="err" id="err" role="alert"></div>
       <button class="btn" type="submit">Buka galeri</button>
     </div>

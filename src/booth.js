@@ -103,6 +103,9 @@ export class PhotoBooth extends DurableObject {
   // a remote session is only in the shared gallery once its payment is approved
   gallery() { return this.sql.exec('SELECT * FROM sessions WHERE files > 0 AND files & 1 AND (ticket IS NULL OR ticket IN (SELECT key FROM remote WHERE ok = 1)) ORDER BY start DESC').toArray().map(forGuest); }
 
+  // what a remote ticket may see in the gallery: its own sessions, nothing of anyone else's
+  own(key) { return this.sql.exec('SELECT * FROM sessions WHERE ticket = ? AND files > 0 AND files & 1 ORDER BY start DESC', key).toArray().map(forGuest); }
+
   /* photobooth remote */
   hasHash(hash) { return this.sql.exec('SELECT 1 FROM remote WHERE hash = ?', hash).toArray().length > 0; }
   buy(name, proof, hash, review, ok = 0, phone = '') {
@@ -112,8 +115,6 @@ export class PhotoBooth extends DurableObject {
     return { key, no, name };
   }
   ticket(key) { return this.sql.exec('SELECT * FROM remote WHERE key = ?', key).toArray()[0] ?? null; }
-  // the gallery login of a remote ticket on another phone: its number (R01) and the name, the same as a day pass
-  ticketByNo(no, name) { return this.sql.exec('SELECT * FROM remote WHERE no = ? AND lower(name) = lower(?) AND ok >= 0', no, name).toArray()[0] ?? null; }
   // the session of a ticket: the one running, else the last one with pictures
   lastOf(key) { return this.sql.exec('SELECT * FROM sessions WHERE ticket = ? AND (pass IS NOT NULL OR files != 0) ORDER BY start DESC LIMIT 1', key).toArray()[0] ?? null; }
   ticketState(key) {
@@ -216,6 +217,34 @@ async function buy(request, env, ctx) {
   return json(t);
 }
 
+// voucher codes of the photobooth remote: each use is one free session (a ticket without payment, approved at once), as often as the code is used.
+// The committee adds and removes them in the admin (KV 'vouchers'); B1NTANG is there until the list is first saved. Never part of the public config.
+const readVouchers = async kv => (await kv.get('vouchers', 'json')) ?? ['B1NTANG'];
+// off (KV 'voucher-on' = '0'): the field is gone from the buy form and no code is accepted, the list is kept
+export const voucherOn = async kv => (await kv.get('voucher-on')) !== '0';
+const voucherCode = s => clean(s, 40).toUpperCase().replace(/\s+/g, '');
+
+// POST /api/booth/voucher: a free session with a voucher code, the same ticket as a paid one
+async function voucher(request, env, ctx) {
+  const { boothPrice } = await readConfig(env.RSVP);
+  if (!boothPrice) return json({ error: 'Photobooth remote sedang tutup' }, 403);
+  const body = await readBody(request), name = clean(body.name, 60), phone = phoneOf(body.phone), code = voucherCode(body.code);
+  if (name.length < 2) return json({ error: 'Isi nama kamu dulu' }, 400);
+  if (phone === null) return json({ error: 'Nomor HP tidak valid' }, 400);
+  const { success } = await env.CHECK_LIMIT.limit({ key: request.headers.get('cf-connecting-ip') || 'local' });
+  if (!success) return json({ error: 'Terlalu banyak percobaan, tunggu sebentar' }, 429);
+  if (!code || !(await voucherOn(env.RSVP)) || !(await readVouchers(env.RSVP)).includes(code)) return json({ error: 'Kode voucher tidak berlaku' }, 400);
+  return json(await booth(ctx).buy(name, '', 'voucher:' + crypto.randomUUID() + ':' + code, false, 1, phone));
+}
+
+// POST /api/booth/voucher/check: is this code valid? (the page tells the buyer while they type; tried by the minute like everything else)
+async function voucherCheck(request, env) {
+  const { success } = await env.CHECK_LIMIT.limit({ key: 'vc:' + (request.headers.get('cf-connecting-ip') || 'local') });
+  if (!success) return json({ error: 'Terlalu banyak percobaan, tunggu sebentar' }, 429);
+  const code = voucherCode((await readBody(request)).code);
+  return json({ ok: !!code && (await voucherOn(env.RSVP)) && (await readVouchers(env.RSVP)).includes(code) });
+}
+
 // the optional phone number of a buyer: '' when left empty, null when it is not a number
 const phoneOf = p => { const v = clean(p, 20); return !v ? '' : /^[\d+\s().-]+$/.test(v) && normPhone(v) ? v : null; };
 
@@ -294,8 +323,31 @@ export async function boothRoute(request, env, ctx, url) {
 
   if (route === 'POST buy') return buy(request, env, ctx);
   if (route === 'POST order') return newOrder(request, env, ctx);
+  if (route === 'POST voucher') return voucher(request, env, ctx);
+  if (route === 'POST voucher/check') return voucherCheck(request, env);
   if (route === 'GET order') return orderStatus(env, ctx, url);
   if (route === 'POST order/cancel') return cancelOrder(request, env, ctx);
+
+  if (route.endsWith(' vouchers')) { // admin: the list of codes, add one (POST { code }) or remove one (DELETE { code })
+    if (!env.ADMIN_KEY && !DEV) return json({ error: 'ADMIN_KEY belum dipasang' }, 503);
+    if (await getRole(request, env) !== 'admin') return json({ error: 'Kunci salah' }, 401);
+    let list = await readVouchers(env.RSVP);
+    if (request.method === 'PUT') { // { on: true | false }: show the field in the buy form, or hide it
+      const b = await readBody(request);
+      if (typeof b.on !== 'boolean') return json({ error: 'Data tidak valid' }, 400);
+      await env.RSVP.put('voucher-on', b.on ? '1' : '0');
+    } else if (request.method !== 'GET') {
+      const code = voucherCode((await readBody(request)).code);
+      if (request.method === 'POST') {
+        if (!/^[A-Z0-9_-]{3,30}$/.test(code)) return json({ error: 'Kode 3 sampai 30 karakter: huruf, angka, - atau _' }, 400);
+        if (list.length >= 50) return json({ error: 'Maksimal 50 kode' }, 400);
+        if (!list.includes(code)) list = [...list, code];
+      } else if (request.method === 'DELETE') list = list.filter(c => c !== code);
+      else return json({ error: 'Metode tidak didukung' }, 405);
+      await env.RSVP.put('vouchers', JSON.stringify(list));
+    }
+    return json({ vouchers: list, on: await voucherOn(env.RSVP) });
+  }
 
   if (route.endsWith(' remote')) {
     if (!env.ADMIN_KEY && !DEV) return json({ error: 'ADMIN_KEY belum dipasang' }, 503);
@@ -353,19 +405,17 @@ export async function boothRoute(request, env, ctx, url) {
   return json({ error: 'Tidak ditemukan' }, 404);
 }
 
-// the whole gallery is for who has a day pass, the same check as the rundown, or a ticket of the photobooth remote that was not rejected
+// the whole gallery is for who has a day pass, the same check as the rundown; a ticket of the photobooth remote only gets its own pictures
 export async function gallery(request, env, ctx) {
+  const { success } = await env.CHECK_LIMIT.limit({ key: request.headers.get('cf-connecting-ip') || 'local' }); // names and pass numbers cannot be tried by the hundred
+  if (!success) return json({ error: 'Terlalu banyak percobaan, coba lagi sebentar lagi' }, 429);
   const body = await readBody(request), no = Number(body.no), name = clean(body.name, 80);
+  // a ticket of the photobooth remote opens only its own pictures, with its secret key: its number and name are not a login (numbers run R01, R02, … and names can be guessed)
   if (body.key !== undefined) {
     const t = UUID.test(String(body.key)) && await booth(ctx).ticket(body.key);
-    return t && t.ok >= 0 ? json({ sessions: await booth(ctx).gallery() }) : json({ error: 'Tiket photobooth remote tidak berlaku' }, 403);
+    return t && t.ok >= 0 ? json({ sessions: await booth(ctx).own(body.key) }) : json({ error: 'Tiket photobooth remote tidak berlaku' }, 403);
   }
-  const rno = /^r\d{1,4}$/i.exec(String(body.no ?? '').trim());
-  if (rno) {
-    if (name.length < 2) return json({ error: 'Isi nama dan nomor tiket' }, 400);
-    const n = Number(rno[0].slice(1)), t = await booth(ctx).ticketByNo('R' + String(n).padStart(2, '0'), name);
-    return t ? json({ sessions: await booth(ctx).gallery() }) : json({ error: 'Nama dan nomor tiket remote tidak cocok' }, 403);
-  }
+  if (/^r/i.test(String(body.no ?? '').trim())) return json({ error: 'Foto photobooth remote dibuka lewat tautan fotomu, bukan dengan nomor tiket' }, 403);
   if (!Number.isInteger(no) || name.length < 2) return json({ error: 'Isi nama dan nomor pass' }, 400);
   if (!(await guestOf(env, { no, name }))) return json({ error: 'Nama dan nomor pass tidak cocok dengan daftar RSVP' }, 403);
   return json({ sessions: await booth(ctx).gallery() });

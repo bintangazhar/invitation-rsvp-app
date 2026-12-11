@@ -69,6 +69,7 @@ video.mirror{transform:scaleX(-1)}
 /* camera tools over the picture: flip (front / back) and mirror */
 .bt-tools{position:absolute;left:12px;top:12px;z-index:2;display:flex;gap:8px}
 .bt-flip,.bt-mirror{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:48px;min-width:52px;padding:0 12px;border:2px solid #16131C;border-radius:var(--radius-pill);background:#fff;color:#16131C;font:700 15px var(--font-body);white-space:nowrap;cursor:var(--cur-pointer)}.bt-flip[hidden]{display:none}
+.bt-photo{display:none}.remote .bt-photo:not([hidden]){display:inline-flex}
 .bt-flip svg,.bt-mirror svg{display:block;flex:none;width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .bt-mirror[aria-pressed=true]{background:#D8FFB0}
 .bt-flip:focus-visible,.bt-mirror:focus-visible{outline-offset:2px}
@@ -116,6 +117,9 @@ video.mirror{transform:scaleX(-1)}
 .bt-buy .pay-qr{max-width:360px;margin:0 auto}
 /* PayKita: no proof to upload; while paying, only the order is shown */
 .bt-buy.auto .js-manual{display:none}
+/* a valid voucher: nothing to pay */
+.bt-buy.free .js-manual,.bt-buy.free .js-paid{display:none}
+.bt-vok{margin:0;padding:10px 14px;border:2px solid #16131C;border-radius:var(--radius-md);background:#D8FFB0;color:#16131C;font-weight:700}.bt-vok[hidden]{display:none}
 .bt-buy.paying .panel-body>:not(#order,.err){display:none}
 .bt-order{display:flex;flex-direction:column;gap:14px}.bt-order[hidden]{display:none}
 .bt-oqr{width:min(300px,100%);aspect-ratio:1;margin:0 auto;padding:14px;border:2px solid var(--color-line);border-radius:var(--radius-md);background:#fff}
@@ -200,7 +204,7 @@ video.mirror{transform:scaleX(-1)}
   .s-scan .bt-steps{margin-top:16px}.s-scan .bt-steps li{padding:9px 0}
   .bt-scan .cam{height:auto;aspect-ratio:1/.9}
   .bt-guest{visibility:hidden}
-  .bt-view:has(.bt-zoom:not([hidden])) .bt-tools{display:none}
+  .bt-view:has(.bt-zoom:not([hidden])) .bt-tools>:not(.bt-photo){display:none}
 }
 @media (max-width:400px){.bt-bar .btn{padding:0 10px;font-size:15px}.bt-flip,.bt-mirror{height:44px;font-size:14px}.bt-clock b{font-size:30px}}
 @media (max-width:1100px){.bt-brand .pl-t{display:none}}
