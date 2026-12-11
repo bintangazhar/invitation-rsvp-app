@@ -170,6 +170,11 @@ video.mirror{transform:scaleX(-1)}
   .s-shoot{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1.2fr) minmax(0,1fr)}
   .bt-f canvas{height:12dvh}
 }
+/* a hint under the frames on a phone: they scroll sideways */
+.bt-swipe{display:none;align-items:center;justify-content:center;gap:8px;margin:-2px 0;opacity:.75}.bt-swipe[hidden]{display:none!important}
+.bt-swipe .pix{font-size:11px;letter-spacing:.08em}.bt-swipe svg{width:18px;height:14px;animation:bt-nudge 1.4s steps(4) infinite}
+@keyframes bt-nudge{0%,100%{transform:translateX(0)}50%{transform:translateX(4px)}}
+@media (prefers-reduced-motion:reduce){.bt-swipe svg{animation:none}}
 /* a phone held upright (photobooth remote): a large camera, and the frames in one row that scrolls sideways */
 @media (orientation:portrait) and (max-width:600px){
   /* picking a frame on a phone: the chosen frame takes all the height left, the choices are one row that scrolls sideways
@@ -185,6 +190,7 @@ video.mirror{transform:scaleX(-1)}
   .s-frame .bt-f b,.s-frame .bt-frames.many .bt-f b{font-size:13px;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
   .s-frame .bt-f em,.s-frame .bt-frames.many .bt-f em{font-size:12px}
   .s-frame #use-frame{height:54px;min-height:54px;flex:none}
+  .s-frame .bt-swipe{display:flex}
   /* shooting on a phone: camera and buttons on top, the frame below as wide as the screen (as high as the screen at most); the page scrolls.
      Up and down on the frame scrolls the page, sideways still moves a picture in its slot. */
   .s-shoot{display:flex;flex-direction:column;gap:20px;overflow-y:auto;overscroll-behavior:contain;padding-bottom:calc(28px + env(safe-area-inset-bottom))}

@@ -185,12 +185,17 @@
   const GROUPS = { strip: [['', 4, 4]], duo: [['4 foto', 4, 4], ['6 foto', 6, 6]], '4r': [['4 foto', 4, 4], ['5–6 foto', 5, 6], ['8 foto', 8, 8]] };
   const kindOf = f => f.h === 3 * f.w ? 'strip' : f.w === 2000 && f.slots.length < 8 ? 'duo' : '4r', partOf = f => GROUPS[kindOf(f)].findIndex(([, a, b]) => f.slots.length >= a && f.slots.length <= b);
   const inGroup = (kind, part) => FRAMES.filter(f => kindOf(f) === kind && partOf(f) === part);
+  // phone: the frames are one row that scrolls sideways; a small hint says so until it has been scrolled
+  let swiped = false;
+  const swipeHint = () => { const l = $('#frames'); $('#swipe').hidden = swiped || l.scrollWidth <= l.clientWidth + 4; };
+  $('#frames').addEventListener('scroll', () => { if (!swiped && $('#frames').scrollLeft > 8) { swiped = true; swipeHint(); } }, { passive: true });
   const pickFrame = f => {
     frame = f; const kind = kindOf(f), part = partOf(f), group = kind + part;
     if ($('#frames').dataset.group !== group) {
       const list = inGroup(kind, part); $('#frames').dataset.group = group; $('#frames').classList.toggle('many', list.length > (GROUPS[kind].length > 1 ? 5 : 10)); $('#frames').classList.toggle('most', list.length > 12); $('#frames').scrollTop = 0;
       $('#counts').hidden = GROUPS[kind].length < 2; $('#counts').innerHTML = GROUPS[kind].map(([label], i) => `<button type="button" data-part="${i}" aria-pressed="${i === part}">${label}</button>`).join('');
       $('#frames').innerHTML = list.map(x => `<button type="button" class="bt-f" role="radio" data-id="${x.id}"><canvas></canvas><b>${x.name}</b><em>${x.slots.length} foto</em></button>`).join('');
+      setTimeout(swipeHint, 0);
       const cvs = $$('.bt-f canvas'); let i = 0; // one at a time, so the preview keeps moving
       const next = () => { if (i < cvs.length && cvs[i].isConnected) { draw(cvs[i], list[i], ses || { no: 0 }, [], { width: Math.round(list[i].w / list[i].h * 400) }); i++; setTimeout(next, 0); } }; next();
     }
