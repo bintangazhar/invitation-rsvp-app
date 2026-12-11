@@ -61,14 +61,15 @@ video.mirror{transform:scaleX(-1)}
 .bt-side .btn{flex:none}
 
 .s-shoot{grid-template-columns:minmax(0,1.9fr) minmax(0,1fr)}
-.bt-live{display:grid;grid-template-rows:minmax(0,1fr) auto auto;gap:16px;min-height:0;container-type:inline-size}
+.bt-live{position:relative;display:grid;grid-template-rows:minmax(0,1fr) auto auto;gap:16px;min-height:0;container-type:inline-size}
 .bt-view{position:relative;place-self:center;width:100%;height:100%;border:2px solid var(--color-line);border-radius:var(--radius-md);background:#07060B;overflow:hidden}
 .bt-view>canvas.flip{scale:-1 1}
 .bt-view video,.bt-view>canvas{position:absolute;left:50%;top:50%;width:var(--vw,100%);height:var(--vh,100%);translate:-50% -50%;object-fit:cover}
 .bt-crop{position:absolute;border:3px solid #fff;border-radius:6px;box-shadow:0 0 0 4000px rgba(7,6,11,.6);cursor:grab;touch-action:none}.bt-crop:active{cursor:grabbing}.bt-crop.guide{border-color:transparent;pointer-events:none;box-shadow:0 0 0 4000px rgba(7,6,11,.45)}.bt-crop.full{border-color:transparent;box-shadow:none;cursor:default}
 .bt-strip,.bt-view{touch-action:none}#pv{touch-action:auto}
-.bt-zoom{position:absolute;right:12px;top:12px;display:flex;border:2px solid #16131C;border-radius:var(--radius-pill);background:#fff;overflow:hidden}.bt-zoom[hidden]{display:none}
-.bt-zoom button{min-width:40px;height:36px;padding:0 8px;border:0;background:none;color:#16131C;font:700 17px var(--font-body);cursor:var(--cur-pointer)}.bt-zoom button+button{border-left:2px solid #16131C}.bt-zoom svg{display:block;width:20px;height:20px;margin:auto;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}.bt-zoom button:disabled{color:#9a95a5}.bt-zoom button:focus-visible{outline-offset:-4px}
+/* zoom: a vertical strip just right of the picture (placed by placeZoom in photobooth.js), over its right edge when there is no room beside it */
+.bt-zoom{position:absolute;z-index:3;display:flex;flex-direction:column;border:2px solid #16131C;border-radius:var(--radius-md);background:#fff;overflow:hidden}.bt-zoom[hidden]{display:none}
+.bt-zoom button{min-width:40px;height:36px;padding:0 8px;border:0;background:none;color:#16131C;font:700 17px var(--font-body);cursor:var(--cur-pointer)}.bt-zoom button+button{border-top:2px solid #16131C}.bt-zoom svg{display:block;width:20px;height:20px;margin:auto;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}.bt-zoom button:disabled{color:#9a95a5}.bt-zoom button:focus-visible{outline-offset:-4px}
 /* camera tools over the picture: flip (front / back) and mirror */
 .bt-tools{position:absolute;left:12px;top:12px;z-index:2;display:flex;gap:8px}
 .bt-flip,.bt-mirror{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:36px;min-width:40px;padding:0 8px;border:2px solid #16131C;border-radius:var(--radius-pill);background:#fff;color:#16131C;font:700 15px var(--font-body);white-space:nowrap;cursor:var(--cur-pointer)}.bt-flip[hidden]{display:none}
@@ -222,7 +223,7 @@ video.mirror{transform:scaleX(-1)}
   .s-scan .bt-steps{margin-top:16px}.s-scan .bt-steps li{padding:9px 0}
   .bt-scan .cam{height:auto;aspect-ratio:1/.9}
   .bt-guest{visibility:hidden}
-  .bt-view:has(.bt-zoom:not([hidden])) .bt-tools>*{display:none}
+  .bt-live:has(.bt-zoom:not([hidden])) .bt-tools>*{display:none}
 }
 @media (max-width:400px){.bt-bar .btn{padding:0 10px;font-size:15px}.bt-flip,.bt-mirror{font-size:14px}.bt-clock b{font-size:30px}}
 @media (max-width:1100px){.bt-brand .pl-t{display:none}}
@@ -252,7 +253,7 @@ video.mirror{transform:scaleX(-1)}
   .bt-bar .btn{flex:1 0 auto;min-width:0;padding:0 16px;font-size:14px}
   .bt-pick{display:none}
   .bt-flip,.bt-mirror{height:36px;min-width:40px;padding:0 6px}.bt-tools{left:8px;top:8px;gap:6px}
-  .bt-zoom button{height:36px;min-width:40px;padding:0 6px}.bt-zoom{right:8px;top:8px}
+  .bt-zoom button{height:36px;min-width:40px;padding:0 6px}
   .s-frame .bt-side{gap:8px}.s-frame h1{font-size:22px}.bt-kinds button{min-height:40px;font-size:15px}
 }
 .bt-zoom button[aria-pressed="true"]{background:#D8F8B0}
