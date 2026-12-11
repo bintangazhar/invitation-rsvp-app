@@ -258,30 +258,32 @@
   let busy = false, answer = null, timeUp = false, quit = false, blobs = [], clips = [], pos = [], aim = -1, sel = -1, until = 0; // pos: which part of each picture is in the frame; aim: the slot shown in the large view; sel: the finished picture being adjusted
   const jpeg = (cv, q) => new Promise((ok, no) => cv.toBlob(b => b ? ok(b) : no(new Error('jpeg')), 'image/jpeg', q));
   const saveDraft = () => tx(['drafts'], 'readwrite', t => { t.objectStore('drafts').put({ id: ses.id, no: ses.no, name: ses.name, frame: frame.id, until, shots: blobs, clips, pos }); });
+  const MAXPX = 3200; // longest side of a picture that is kept
   const toCanvas = async blob => { const b = await createImageBitmap(blob), cv = document.createElement('canvas'); cv.width = b.width; cv.height = b.height; cv.getContext('2d').drawImage(b, 0, 0); b.close(); return cv; };
-  // the large view shows the whole 3:2 picture, with a window around what ends up in the frame
+  // pictures are kept whole: the large view has the shape of the picture (the camera before it is taken), with a window around what ends up in the frame
+  const liveRatio = () => live.videoWidth ? live.videoWidth / live.videoHeight : RAW, arOf = i => shots[i] ? shots[i].width / shots[i].height : liveRatio();
   const fitView = i => {
-    aim = i; const box = $('#view').parentElement.getBoundingClientRect(), v = $('#view');
+    aim = i; const box = $('#view').parentElement.getBoundingClientRect(), v = $('#view'), ar = canMove() ? arOf(aim) : liveRatio();
     v.style.width = v.style.height = '100%';
-    const h = v.clientHeight, w = Math.min(box.width, h * RAW);
-    v.style.width = w + 'px'; v.style.height = w / RAW + 'px'; showCrop();
+    const h = v.clientHeight, w = Math.min(box.width, h * ar);
+    v.style.width = w + 'px'; v.style.height = w / ar + 'px'; showCrop();
   };
   // moving and zooming is for a picture that has been taken; before that the window only shows what will be in the frame
   const canMove = () => aim >= 0 && !!shots[aim] && !$('#still').hidden;
   const showCrop = () => {
     const el = $('#crop'), s = frame.slots[aim]; el.hidden = !s; $('#zoom').hidden = !canMove(); if (!s) return;
-    const p = canMove() ? pos[aim] : { x: .5, y: .5, z: 1 }, v = window32(s, p.z); el.classList.toggle('guide', !canMove()); el.tabIndex = canMove() ? 0 : -1;
+    const p = canMove() ? pos[aim] : { x: .5, y: .5, z: 1 }, v = window32(s, p.z, canMove() ? arOf(aim) : liveRatio()); el.classList.toggle('guide', !canMove()); el.tabIndex = canMove() ? 0 : -1;
     Object.assign(el.style, { left: (1 - v.w) * p.x * 100 + '%', top: (1 - v.h) * p.y * 100 + '%', width: v.w * 100 + '%', height: v.h * 100 + '%' }); el.classList.toggle('full', v.w > .99 && v.h > .99);
     $('#zoom [data-z="-1"]').disabled = p.z <= 1; $('#zoom [data-z="1"]').disabled = p.z >= ZMAX; $('#zoom [data-z="0"]').disabled = p.z === 1 && p.x === .5 && p.y === .5; $('#zoom [data-z="m"]').setAttribute('aria-pressed', !!p.f);
   };
   const ZMAX = 3;
   const strip = () => draw($('#c-strip'), frame, ses, shots, { width: Math.min(frame.w, 700), pos });
   const move = (i, dx, dy) => { // dx, dy: how far the window goes, in parts of the picture
-    const { z } = pos[i], v = window32(frame.slots[i], z), to = (p, d, size) => size > .99 ? p : Math.max(0, Math.min(1, p + d / (1 - size)));
+    const { z } = pos[i], v = window32(frame.slots[i], z, arOf(i)), to = (p, d, size) => size > .99 ? p : Math.max(0, Math.min(1, p + d / (1 - size)));
     pos[i] = { x: to(pos[i].x, dx, v.w), y: to(pos[i].y, dy, v.h), z, f: pos[i].f }; showCrop(); if (shots[i]) strip();
   };
   const zoom = (i, to) => { // around the middle of the window
-    const s = frame.slots[i], p = pos[i], z = Math.max(1, Math.min(ZMAX, to)), a = window32(s, p.z), b = window32(s, z), keep = (q, m, n) => n > .99 ? .5 : Math.max(0, Math.min(1, ((1 - m) * q + m / 2 - n / 2) / (1 - n)));
+    const s = frame.slots[i], p = pos[i], z = Math.max(1, Math.min(ZMAX, to)), a = window32(s, p.z, arOf(i)), b = window32(s, z, arOf(i)), keep = (q, m, n) => n > .99 ? .5 : Math.max(0, Math.min(1, ((1 - m) * q + m / 2 - n / 2) / (1 - n)));
     pos[i] = { x: keep(p.x, a.w, b.w), y: keep(p.y, a.h, b.h), z, f: p.f }; showCrop(); if (shots[i]) strip();
   };
   const moved = () => { if (blobs.some(Boolean)) saveDraft().catch(() => {}); };
@@ -313,7 +315,7 @@
     const b = $('#strip').getBoundingClientRect(), k = frame.w / b.width, x = (e.clientX - b.left) * k, y = (e.clientY - b.top) * k, i = frame.slots.findIndex(s => x >= s.x && x <= s.x + s.w && y >= s.y && y <= s.y + s.h);
     if (i < 0 || !shots[i] || finishing) return null;
     if (!busy && sel !== i) choose(i);
-    const s = frame.slots[i]; return (dx, dy) => { const v = window32(s, pos[i].z); if (shots[i] && !finishing) move(i, -dx * k / s.w * v.w, -dy * k / s.h * v.h); };
+    const s = frame.slots[i]; return (dx, dy) => { const v = window32(s, pos[i].z, arOf(i)); if (shots[i] && !finishing) move(i, -dx * k / s.w * v.w, -dy * k / s.h * v.h); };
   });
   const showStill = (cv, i) => { const st = $('#still'); st.classList.toggle('flip', !!pos[i]?.f); st.width = cv.width; st.height = cv.height; st.getContext('2d').drawImage(cv, 0, 0); st.hidden = false; };
   const choose = i => { sel = i; showStill(shots[i], i); paint(-1); }; // a finished picture, back in the large view to move, zoom or take again
@@ -323,7 +325,7 @@
     strip(); fitView(now >= 0 ? now : sel >= 0 ? sel : shots.findIndex(s => !s));
     $$('.bt-slot').forEach((b, i) => { b.disabled = busy || !shots[i]; b.classList.toggle('now', i === (now >= 0 ? now : sel)); });
     $('#go').hidden = busy ? !answer : full; $('#redo').hidden = !answer && (busy || sel < 0); $('#cancel').disabled = busy && !answer; $('#reframe').hidden = busy || shots.some(Boolean); $('#finish').hidden = busy || !full; $('#bar-gallery').hidden = !REMOTE || busy || (full && sel < 0);
-    $('#go').textContent = answer ? 'Lanjut' : REMOTE ? 'Pakai kamera' : shots.some(Boolean) ? 'Lanjut foto' : 'Mulai foto'; $('#redo').textContent = REMOTE && !answer ? 'Ulang kamera' : 'Ulang';
+    $('#go').textContent = answer ? 'Lanjut' : REMOTE ? 'Lanjut pakai kamera' : shots.some(Boolean) ? 'Lanjut foto' : 'Mulai foto'; $('#redo').textContent = REMOTE && !answer ? 'Ulang kamera' : 'Ulang';
     $('#tip').textContent = answer ? `Foto ${now + 1} dari ${shots.length}. Geser atau zoom kalau belum pas.` : busy ? `Foto ${now + 1} dari ${shots.length}` : sel >= 0 ? (REMOTE ? `Foto ${sel + 1}. Geser, zoom, atau ganti: ulang pakai kamera atau ambil dari galeri.` : `Foto ${sel + 1}. Geser, zoom, atau ulang. Ketuk foto lain di frame untuk mengaturnya.`) : shots.some(Boolean) ? (REMOTE ? 'Foto berikutnya: pakai kamera atau ambil dari galeri. Ketuk foto di frame untuk mengaturnya.' : 'Ketuk foto di frame untuk mengaturnya, atau lanjut.') : REMOTE ? `${shots.length} foto. Pakai kamera (hitungan 3 detik tiap foto) atau ambil dari galeri HP-mu.` : `${shots.length} foto, hitungan 3 detik tiap foto. Lihat ke kamera.`;
   };
   async function toShoot(f, left, draft) {
@@ -339,6 +341,7 @@
     if (stream && live.videoWidth) $('#shot-off').hidden = true; else openCam('shot', live, $('#shot-off'));
   }
   addEventListener('resize', () => { if (screen === 'shoot') fitView(aim); });
+  for (const type of ['loadedmetadata', 'resize']) live.addEventListener(type, () => { if (screen === 'shoot') fitView(aim); }); // the camera has its own shape
 
   /* live photo: every picture also gets a 5 second clip, the 3 seconds of counting down and 2 after it. The clips are then played inside the
      frame and recorded as one video (renderLive). MP4/H.264 where the browser can write it, because iPhones cannot save WebM. */
@@ -367,7 +370,7 @@
     for (const n of [3, 2, 1]) { $('#count').textContent = n; beep(660); await wait(1000); if (!stream) break; }
     $('#count').textContent = '';
     if (!stream || !live.videoWidth) { stopClip?.().catch(() => {}); return false; } // camera pulled out halfway
-    const cv = document.createElement('canvas'); const vw = live.videoWidth, vh = live.videoHeight; cv.width = Math.round(Math.min(vw, vh * RAW)); cv.height = Math.round(cv.width / RAW); cv.getContext('2d').drawImage(live, -Math.round((vw - cv.width) / 2), -Math.round((vh - cv.height) / 2));
+    const cv = document.createElement('canvas'), vw = live.videoWidth, vh = live.videoHeight, k = Math.min(1, MAXPX / Math.max(vw, vh)); cv.width = Math.round(vw * k); cv.height = Math.round(vh * k); cv.getContext('2d').drawImage(live, 0, 0, cv.width, cv.height); // the whole picture, whatever shape the camera has
     const fl = $('#flash'); fl.classList.remove('on'); void fl.offsetWidth; fl.classList.add('on'); beep(1320, .18);
     shots[i] = cv; pos[i] = { x: .5, y: .5, z: 1, f: mirrored() }; // taken as it was shown: mirrored when the preview was
     showStill(cv, i); paint(i);
@@ -393,8 +396,7 @@
     } finally { busy = false; answer = null; $('#count').textContent = ''; $('#still').hidden = true; }
     if (quit) return; if (timeUp) finish(); else if (redoing >= 0) choose(redoing); else if (shots.every(Boolean)) choose(list.at(-1)); else paint(-1);
   };
-  // remote: pictures from the phone's own gallery instead of the camera. A picture is cut to 3:2 like a camera picture (a tall one a little above its middle,
-  // where faces usually are). They fill the empty slots in order, or replace the one picked in the frame. They have no live clip: the live version shows them still.
+  // remote: pictures from the phone's own gallery instead of the camera. A picture is kept whole, like a camera picture, and can be moved and zoomed in the frame. They fill the empty slots in order, or replace the one picked in the frame. They have no live clip: the live version shows them still.
   $('#bar-gallery').addEventListener('click', () => { if (!busy && !timeUp) $('#photo-file').click(); });
   $('#photo-file').addEventListener('change', async e => {
     const files = [...e.target.files].filter(f => f.type.startsWith('image/')); e.target.value = '';
@@ -405,8 +407,8 @@
       for (let k = 0; k < n; k++) {
         const i = slots[k];
         try {
-          const b = await createImageBitmap(files[k]), w = Math.round(Math.min(b.width, b.height * RAW)), h = Math.round(w / RAW), cv = document.createElement('canvas'); cv.width = w; cv.height = h;
-          cv.getContext('2d').drawImage(b, -Math.round((b.width - w) / 2), -Math.round((b.height - h) * (b.height > b.width ? .35 : .5))); b.close();
+          const b = await createImageBitmap(files[k]), m = Math.min(1, MAXPX / Math.max(b.width, b.height)), cv = document.createElement('canvas'); cv.width = Math.round(b.width * m); cv.height = Math.round(b.height * m);
+          cv.getContext('2d').drawImage(b, 0, 0, cv.width, cv.height); b.close();
           shots[i] = cv; pos[i] = { x: .5, y: .5, z: 1, f: false }; clips[i] = null; blobs[i] = await jpeg(cv, .92);
         } catch { bad++; }
       }
@@ -475,8 +477,11 @@
   // the pictures without the frame, one after the other, as one short video that loops like a GIF
   const SLIDE_MS = 800;
   const renderSlides = async job => {
-    const pics = await Promise.all(job.shots.filter(Boolean).map(toCanvas)), cv = document.createElement('canvas'), c = cv.getContext('2d'); cv.height = even(Math.min(1024, pics[0].height)); cv.width = even(cv.height * RAW);
-    c.imageSmoothingQuality = 'high'; const paintAt = t => c.drawImage(pics[Math.min(pics.length - 1, Math.floor((t * 1000 + 1) / SLIDE_MS))], 0, 0, cv.width, cv.height), ms = pics.length * SLIDE_MS;
+    const pics = await Promise.all(job.shots.filter(Boolean).map(toCanvas)), cv = document.createElement('canvas'), c = cv.getContext('2d');
+    // the slideshow is 3:2: a wider picture loses its sides, a taller one its top and bottom (a little more of the bottom, where faces are not)
+    const cuts = pics.map(p => { const sw = Math.min(p.width, p.height * RAW), sh = sw / RAW; return [p, (p.width - sw) / 2, (p.height - sh) * (p.height > p.width ? .35 : .5), sw, sh]; });
+    cv.height = even(Math.min(1024, ...cuts.map(x => x[4]))); cv.width = even(cv.height * RAW);
+    c.imageSmoothingQuality = 'high'; const paintAt = t => c.drawImage(...cuts[Math.min(cuts.length - 1, Math.floor((t * 1000 + 1) / SLIDE_MS))], 0, 0, cv.width, cv.height), ms = pics.length * SLIDE_MS;
     paintAt(0); const config = await slowConfig(cv.width, cv.height, 10); if (config) return encodeSlow(cv, paintAt, config, ms, 0, SLIDE_MS / 100);
     const t0 = performance.now(), stop = record(cv, () => paintAt((performance.now() - t0) / 1000), 7_000_000); await wait(ms); return stop();
   };

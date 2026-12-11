@@ -898,16 +898,16 @@
   const ROUGH = [[/^kaset/, { grain: .45, scratch: 1 }], [/^disc/, { grain: .35, scratch: .4 }], [/^holo/, { grain: .25, lines: 1 }], [/^media/, { grain: .3 }], [/^player$/, { grain: .25, lines: 1 }], [/^desktop$/, { lines: .7 }], [/^malam/, { grain: .3 }]];
   FRAMES.forEach(f => { const r = ROUGH.find(([re]) => re.test(f.id)); if (!r) return; const base = f.base; f.base = function (c, g) { base.call(this, c, g); rough(c, this.w, this.h, r[1]); }; });
 
-  // Pictures are 3:2 like those of a DSLR; what the camera sees beside that is left out. A slot shows `w` × `h` of it (parts of 1), and
-  // `pos` { x, y, z } says which part: 0 = left or top, 1 = right or bottom; z = zoom, 1 and up.
+  // A picture is kept whole, whatever its shape (RAW, 3:2, only stands in where there is no picture yet). A slot shows `w` × `h` of it (parts of 1),
+  // and `pos` { x, y, z } says which part: 0 = left or top, 1 = right or bottom; z = zoom, 1 and up.
   const RAW = 3 / 2, MID = { x: .5, y: .5, z: 1 };
-  const window32 = (s, z = 1) => { const r = s.w / s.h / RAW; return r < 1 ? { w: r / z, h: 1 / z } : { w: 1 / z, h: 1 / r / z }; };
+  const window32 = (s, z = 1, ar = RAW) => { const r = s.w / s.h / ar; return r < 1 ? { w: r / z, h: 1 / z } : { w: 1 / z, h: 1 / r / z }; };
   // f: the picture is mirrored. x is where the window sits as it is shown, so a mirrored picture reads it from the other side
   const photo = (c, img, s, { x, y, z, f }) => {
     const iw = img.videoWidth || img.naturalWidth || img.width, ih = img.videoHeight || img.naturalHeight || img.height; if (!iw || !ih) return;
-    const W = Math.min(iw, ih * RAW), H = W / RAW, v = window32(s, z);
+    const v = window32(s, z, iw / ih);
     if (f) { c.save(); c.translate(2 * s.x + s.w, 0); c.scale(-1, 1); x = 1 - x; }
-    c.drawImage(img, (iw - W) / 2 + W * (1 - v.w) * x, (ih - H) / 2 + H * (1 - v.h) * y, W * v.w, H * v.h, s.x, s.y, s.w, s.h);
+    c.drawImage(img, iw * (1 - v.w) * x, ih * (1 - v.h) * y, iw * v.w, ih * v.h, s.x, s.y, s.w, s.h);
     if (f) c.restore();
   };
   // photos: canvas, image, video or null per slot. `mirror` flips a live video, so the preview behaves like a mirror.
