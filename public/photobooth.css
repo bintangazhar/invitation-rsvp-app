@@ -104,7 +104,7 @@ video.mirror{transform:scaleX(-1)}
 .bt-camsel select{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:inherit;font-size:16px}
 .bt-camsel:focus-within{outline:2px solid var(--color-accent);outline-offset:2px}
 @media (hover:hover) and (pointer:fine){.bt-view:has(#pick:not([hidden])) .js-flip{display:none}}
-@media not ((hover:hover) and (pointer:fine)){#pick{display:none}}
+@media (hover:none),(pointer:coarse){#pick{display:none}}
 /* the camera switcher is one piece with the camera frame, like in preview_kamera.exe: as wide as the picture (set in photobooth.js), right under it */
 .bt-count{position:absolute;inset:3% 0 auto;text-align:center;font-family:var(--font-display);font-weight:900;font-size:min(17cqw,22dvh);line-height:1;color:#fff;-webkit-text-stroke:10px #16131C;paint-order:stroke fill;pointer-events:none}
 .bt-flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}
