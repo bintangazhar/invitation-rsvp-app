@@ -291,7 +291,7 @@
       Object.assign(el.style, { left: (1 - w.w) / 2 * 100 + '%', top: (1 - w.h) / 2 * 100 + '%', width: w.w * 100 + '%', height: w.h * 100 + '%', transform: '' }); el.classList.toggle('full', w.w > .99 && w.h > .99);
       Object.assign(st.style, { translate: 'none', width: Math.max(p.z, zmin) * 100 + '%', height: Math.max(p.z, zmin) * 100 + '%', left: (.5 - cx * Math.max(p.z, zmin)) * 100 + '%', top: (.5 - cy * Math.max(p.z, zmin)) * 100 + '%', transformOrigin: `${cx * 100}% ${cy * 100}%`, transform: r ? `rotate(${r}rad)` : '' });
     }
-    $('#zoom [data-z="-1"]').disabled = p.z <= zmin + 1e-6; $('#zoom [data-z="1"]').disabled = p.z >= ZMAX; $('#zoom [data-z="0"]').disabled = p.z === 1 && p.x === .5 && p.y === .5 && !r; $('#zoom [data-z="m"]').setAttribute('aria-pressed', !!p.f);
+    $('#zoom [data-z="-1"]').disabled = p.z <= zmin + 1e-6; $('#zoom [data-z="1"]').disabled = p.z >= ZMAX; $('#zoom [data-z="0"]').disabled = p.z === 1 && p.x === .5 && p.y === .5 && !r; const mb = $('#view .js-mirror'); mb.setAttribute('aria-pressed', guide ? mirrored() : !!p.f); mb.title = guide ? 'Mirror kamera' : 'Mirror foto'; mb.setAttribute('aria-label', mb.title); // one mirror button: the camera while taking, the picture once it is taken
   };
   const ZMAX = 3;
   const strip = () => draw($('#c-strip'), frame, ses, shots, { width: Math.min(frame.w, 700), pos });
@@ -323,7 +323,6 @@
   });
   let dragged = -1000, zoomT;
   $('#zoom').addEventListener('click', e => { const d = e.target.closest('button')?.dataset.z; if (!d || !canMove()) return;
-    if (d === 'm') { const p = pos[aim]; pos[aim] = { ...p, x: 1 - p.x, f: !p.f, r: -(p.r || 0) }; showStill(shots[aim], aim); showCrop(); strip(); moved(); return; } // mirror this picture; the same part of it stays in the frame
     if (+d) zoom(aim, Math.round(pos[aim].z * 5 + +d) / 5); else { pos[aim] = { x: .5, y: .5, z: 1, f: pos[aim].f, r: 0 }; showCrop(); if (shots[aim]) strip(); } moved(); });
   $('#view').addEventListener('wheel', e => { if (!canMove()) return; e.preventDefault(); const m = { x: e.clientX, y: e.clientY }; gesture(aim, m, m, Math.exp(-e.deltaY * (e.ctrlKey ? .01 : .0015)), 0); clearTimeout(zoomT); zoomT = setTimeout(moved, 400); }, { passive: false }); // zoom around the pointer
   // The picture follows the fingers. One finger drags it; two fingers drag, zoom and turn it together, around the point between them, so the spot under the fingers stays under the fingers.
@@ -709,7 +708,8 @@
     camList(); openHere();
   }));
   $('#mirror').addEventListener('change', e => setMirror(e.target.checked));
-  $$('.js-mirror').forEach(b => b.addEventListener('click', () => setMirror(!mirrored())));
+  const flipPic = () => { const p = pos[aim]; pos[aim] = { ...p, x: 1 - p.x, f: !p.f, r: -(p.r || 0) }; showStill(shots[aim], aim); showCrop(); strip(); moved(); }; // mirror this picture; the same part of it stays in the frame
+  $$('.js-mirror').forEach(b => b.addEventListener('click', () => { if (b.closest('#view') && canMove()) flipPic(); else { setMirror(!mirrored()); if (screen === 'shoot' && frame) showCrop(); } }));
   $('#retry').addEventListener('click', pump);
   $('#save').addEventListener('click', async () => {
     for (const x of await all('queue')) { const a = document.createElement('a'); a.href = URL.createObjectURL(x.blob); a.download = `${no3(x.no)}_${x.name.replace(/[^\p{L}\p{N}]+/gu, '_')}_${x.file}`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60_000); await wait(400); }
