@@ -116,7 +116,7 @@ video.mirror{transform:scaleX(-1)}
 .bt-flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}
 .bt-flash.on{animation:btflash .5s ease-out}
 @keyframes btflash{0%{opacity:1}100%{opacity:0}}
-.bt-bar{min-height:136px;display:flex;flex-wrap:wrap;align-content:flex-start;align-items:center;gap:12px 16px} /* always the same height, whatever the buttons and the tip are: nothing under it moves while the pictures are taken */
+.bt-bar{min-height:136px;display:flex;flex-wrap:wrap;align-content:flex-start;align-items:center;justify-content:center;gap:12px 16px} /* always the same height, whatever the buttons and the tip are: nothing under it moves while the pictures are taken */
 .bt-bar p{flex:1 1 100%;min-height:2.7em;font-size:19px;font-weight:600;line-height:1.35;min-width:0;display:flex;align-items:flex-end}
 @media (max-width:1100px) and (orientation:landscape){.bt-bar{flex-wrap:wrap}.bt-bar p{flex:1 1 100%}}
 .bt-bar .btn{width:auto;min-width:210px;padding:0 28px;white-space:nowrap}
