@@ -350,6 +350,7 @@
   }
   addEventListener('resize', () => { if (screen === 'shoot') fitView(aim); });
   for (const type of ['loadedmetadata', 'resize']) live.addEventListener(type, () => { if (screen === 'shoot') fitView(aim); }); // the camera has its own shape
+  for (const type of ['loadedmetadata', 'resize']) $('#v-ready').addEventListener(type, e => { const v = e.target; if (v.videoWidth) v.parentElement.style.setProperty('--cam-ar', v.videoWidth / v.videoHeight); }); // the preview on the start page has the shape of the camera
 
   /* live photo: every picture also gets a 5 second clip, the 3 seconds of counting down and 2 after it. The clips are then played inside the
      frame and recorded as one video (renderLive). MP4/H.264 where the browser can write it, because iPhones cannot save WebM. */
