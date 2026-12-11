@@ -255,7 +255,7 @@
   });
 
   /* 3 · take the pictures */
-  let busy = false, answer = null, timeUp = false, quit = false, blobs = [], clips = [], pos = [], aim = -1, sel = -1, until = 0; // pos: which part of each picture is in the frame; aim: the slot shown in the large view; sel: the finished picture being adjusted
+  let picking = false, busy = false, answer = null, timeUp = false, quit = false, blobs = [], clips = [], pos = [], aim = -1, sel = -1, until = 0; // pos: which part of each picture is in the frame; aim: the slot shown in the large view; sel: the finished picture being adjusted
   const jpeg = (cv, q) => new Promise((ok, no) => cv.toBlob(b => b ? ok(b) : no(new Error('jpeg')), 'image/jpeg', q));
   const saveDraft = () => tx(['drafts'], 'readwrite', t => { t.objectStore('drafts').put({ id: ses.id, no: ses.no, name: ses.name, frame: frame.id, until, shots: blobs, clips, pos }); });
   const MAXPX = 3200; // longest side of a picture that is kept
@@ -318,21 +318,22 @@
     const s = frame.slots[i]; return (dx, dy) => { const v = window32(s, pos[i].z, arOf(i)); if (shots[i] && !finishing) move(i, -dx * k / s.w * v.w, -dy * k / s.h * v.h); };
   });
   const showStill = (cv, i) => { const st = $('#still'); st.classList.toggle('flip', !!pos[i]?.f); st.width = cv.width; st.height = cv.height; st.getContext('2d').drawImage(cv, 0, 0); st.hidden = false; };
-  const choose = i => { sel = i; showStill(shots[i], i); paint(-1); }; // a finished picture, back in the large view to move, zoom or take again
+  const choose = i => { sel = i; picking = false; showStill(shots[i], i); paint(-1); }; // a finished picture, back in the large view to move, zoom or take again
   const paint = now => {
     const full = shots.every(Boolean);
     $('#strip').style.setProperty('--ar', frame.w / frame.h);
     strip(); fitView(now >= 0 ? now : sel >= 0 ? sel : shots.findIndex(s => !s));
     $$('.bt-slot').forEach((b, i) => { b.disabled = busy || !shots[i]; b.classList.toggle('now', i === (now >= 0 ? now : sel)); });
-    $('#go').hidden = busy ? !answer : full; $('#redo').hidden = !answer && (busy || sel < 0); $('#cancel').disabled = busy && !answer; $('#reframe').hidden = busy || shots.some(Boolean); $('#finish').hidden = busy || !full; $('#bar-gallery').hidden = !REMOTE || busy || (full && sel < 0);
-    $('#go').textContent = answer ? 'Lanjut' : REMOTE ? 'Lanjut pakai kamera' : shots.some(Boolean) ? 'Lanjut foto' : 'Mulai foto'; $('#redo').textContent = REMOTE && !answer ? 'Ulang kamera' : 'Ulang';
-    $('#tip').textContent = answer ? `Foto ${now + 1} dari ${shots.length}. Geser atau zoom kalau belum pas.` : busy ? `Foto ${now + 1} dari ${shots.length}` : sel >= 0 ? (REMOTE ? `Foto ${sel + 1}. Geser, zoom, atau ganti: ulang pakai kamera atau ambil dari galeri.` : `Foto ${sel + 1}. Geser, zoom, atau ulang. Ketuk foto lain di frame untuk mengaturnya.`) : shots.some(Boolean) ? (REMOTE ? 'Foto berikutnya: pakai kamera atau ambil dari galeri. Ketuk foto di frame untuk mengaturnya.' : 'Ketuk foto di frame untuk mengaturnya, atau lanjut.') : REMOTE ? `${shots.length} foto. Pakai kamera (hitungan 3 detik tiap foto) atau ambil dari galeri HP-mu.` : `${shots.length} foto, hitungan 3 detik tiap foto. Lihat ke kamera.`;
+    $('#go').hidden = busy ? !answer : full; $('#redo').hidden = !answer && (busy || sel < 0); $('#cancel').disabled = busy && !answer; $('#reframe').hidden = busy || shots.some(Boolean); $('#finish').hidden = busy || !full; $('#bar-gallery').hidden = !REMOTE || busy || (full && sel < 0) || (!picking && sel < 0);
+    $('#go').textContent = answer ? 'Lanjut' : REMOTE ? (picking ? 'Pakai kamera' : 'Lanjut') : shots.some(Boolean) ? 'Lanjut foto' : 'Mulai foto'; $('#redo').textContent = REMOTE && !answer ? 'Ulang kamera' : 'Ulang';
+    $('#tip').textContent = answer ? `Foto ${now + 1} dari ${shots.length}. Geser atau zoom kalau belum pas.` : busy ? `Foto ${now + 1} dari ${shots.length}` : sel >= 0 ? (REMOTE ? `Foto ${sel + 1}. Geser, zoom, atau ganti: ulang pakai kamera atau ambil dari galeri.` : `Foto ${sel + 1}. Geser, zoom, atau ulang. Ketuk foto lain di frame untuk mengaturnya.`) : shots.some(Boolean) ? (REMOTE ? (picking ? 'Foto berikutnya: pakai kamera atau ambil dari galeri. Ketuk foto di frame untuk mengaturnya.' : 'Ketuk foto di frame untuk mengaturnya, atau lanjut.') : 'Ketuk foto di frame untuk mengaturnya, atau lanjut.') : REMOTE ? `${shots.length} foto. Pakai kamera (hitungan 3 detik tiap foto) atau ambil dari galeri HP-mu.` : `${shots.length} foto, hitungan 3 detik tiap foto. Lihat ke kamera.`;
   };
   async function toShoot(f, left, draft) {
     frame = f; busy = timeUp = quit = false; sel = -1; answer = null; until = Date.now() + left;
     blobs = f.slots.map((_, i) => draft?.frame === f.id && draft.shots[i] || null);
     clips = f.slots.map((_, i) => blobs[i] && draft.clips[i] || null); pos = f.slots.map((_, i) => blobs[i] && draft.pos?.[i] || { x: .5, y: .5, z: 1, f: false });
     shots = await Promise.all(blobs.map(b => b && toCanvas(b).catch(() => null)));
+    picking = REMOTE && !shots.some(Boolean); // the first picture goes straight to the choice; after that Lanjut comes first
     $$('.bt-slot').forEach(b => b.remove());
     $('#strip').insertAdjacentHTML('beforeend', f.slots.map((s, i) => `<button type="button" class="bt-slot" data-i="${i}" aria-label="Atur foto ${i + 1}" style="left:${s.x / f.w * 100}%;top:${s.y / f.h * 100}%;width:${s.w / f.w * 100}%;height:${s.h / f.h * 100}%"><span>Ulang</span></button>`).join(''));
     showMirror(); $('#still').hidden = true; $('#count').textContent = '';
@@ -394,6 +395,7 @@
         if (!ok || timeUp || quit || REMOTE) break; // remote: after every picture the guest chooses camera or gallery for the next one, nothing starts by itself
       }
     } finally { busy = false; answer = null; $('#count').textContent = ''; $('#still').hidden = true; }
+    picking = REMOTE && redoing < 0 && !shots.every(Boolean); // remote: Lanjut after a picture leads straight to the choice of camera or gallery
     if (quit) return; if (timeUp) finish(); else if (redoing >= 0) choose(redoing); else if (shots.every(Boolean)) choose(list.at(-1)); else paint(-1);
   };
   // remote: pictures from the phone's own gallery instead of the camera. A picture is kept whole, like a camera picture, and can be moved and zoomed in the frame. They fill the empty slots in order, or replace the one picked in the frame. They have no live clip: the live version shows them still.
@@ -416,10 +418,10 @@
     } finally { busy = false; }
     if (bad) toast(bad === n ? 'Fotonya tidak bisa dibuka, coba foto lain' : `${bad} foto tidak bisa dibuka`);
     else if (files.length > n) toast(`Frame ini hanya muat ${slots.length} foto, sisanya tidak dipakai`);
-    const last = slots.slice(0, n).filter(i => shots[i]).at(-1);
+    picking = false; const last = slots.slice(0, n).filter(i => shots[i]).at(-1);
     if (last !== undefined && (sel >= 0 || shots.every(Boolean))) choose(last); else paint(-1);
   });
-  $('#go').addEventListener('click', () => { if (answer) answer(false); else shoot(shots.map((s, i) => s ? -1 : i).filter(i => i >= 0)); });
+  $('#go').addEventListener('click', () => { if (answer) answer(false); else if (REMOTE && !busy && !picking) { picking = true; sel = -1; $('#still').hidden = true; paint(-1); } else shoot(shots.map((s, i) => s ? -1 : i).filter(i => i >= 0)); });
   $('#redo').addEventListener('click', () => { if (answer) answer(true); else if (sel >= 0) shoot([sel]); });
   $('#strip').addEventListener('click', e => { const b = e.target.closest('.bt-slot'); if (!b || b.disabled || performance.now() - dragged < 300) return; if (e.target.closest('span')) shoot([+b.dataset.i]); else choose(+b.dataset.i); });
 
