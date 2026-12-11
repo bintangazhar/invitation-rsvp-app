@@ -117,7 +117,7 @@ video.mirror{transform:scaleX(-1)}
 .bt-flash.on{animation:btflash .5s ease-out}
 @keyframes btflash{0%{opacity:1}100%{opacity:0}}
 .bt-bar{min-height:136px;display:flex;flex-wrap:wrap;align-content:flex-start;align-items:center;justify-content:center;gap:12px 16px} /* always the same height, whatever the buttons and the tip are: nothing under it moves while the pictures are taken */
-.bt-bar p{flex:1 1 100%;min-height:2.7em;font-size:19px;font-weight:600;line-height:1.35;min-width:0;display:flex;align-items:flex-end}
+.bt-bar p{flex:1 1 100%;min-height:2.7em;font-size:19px;font-weight:600;line-height:1.35;min-width:0;display:flex;align-items:flex-end;justify-content:center;text-align:center}
 @media (max-width:1100px) and (orientation:landscape){.bt-bar{flex-wrap:wrap}.bt-bar p{flex:1 1 100%}}
 .bt-bar .btn{width:auto;min-width:210px;padding:0 28px;white-space:nowrap}
 /* Selesai: green instead of the white of the other small buttons, with two small stars on its edge that twinkle */
@@ -245,7 +245,7 @@ video.mirror{transform:scaleX(-1)}
   .s-shoot .bt-strip{width:min(100%,calc(100dvh * var(--ar,1)))}
   .s-shoot .bt-strip,.s-shoot .bt-strip canvas{touch-action:pan-y}
   .bt-live{--g:10px}
-  .bt-bar{min-height:0;gap:10px}.bt-bar p{font-size:16px;order:1;min-height:0;display:block} /* on a phone the tip is under the buttons, above the frame */.bt-bar .btn{min-width:0;height:52px;padding:0 16px;font-size:16px}
+  .bt-bar{min-height:0;gap:10px}.bt-bar p{font-size:16px;order:1;min-height:0;display:block;text-align:left} /* on a phone the tip is under the buttons, above the frame */.bt-bar .btn{min-width:0;height:52px;padding:0 16px;font-size:16px}
   .bt-frames,.bt-frames.many,.bt-frames.many.most{grid-auto-flow:column;grid-template-columns:none;grid-auto-columns:84px;overflow-x:auto;overflow-y:hidden;flex:none}
   .bt-side{justify-content:flex-start;gap:14px}
   .s-frame h1,.s-done h1{font-size:24px}
@@ -284,7 +284,7 @@ video.mirror{transform:scaleX(-1)}
   .s-shoot{grid-template-columns:minmax(0,1fr) auto;grid-template-rows:minmax(0,1fr)}
   .s-shoot .bt-stage{width:min(28vw,220px)}
   .bt-live{grid-template-rows:minmax(0,1fr) auto;--g:8px}
-  .bt-bar{min-height:0;flex-wrap:wrap;gap:6px 8px}.bt-bar p{flex:1 1 100%;font-size:14px;line-height:1.3;min-height:0;display:block}
+  .bt-bar{min-height:0;flex-wrap:wrap;gap:6px 8px}.bt-bar p{flex:1 1 100%;font-size:14px;line-height:1.3;min-height:0;display:block;text-align:left}
   .bt-bar .btn{flex:1 0 auto;min-width:0;padding:0 16px;font-size:14px}
   .bt-pick{display:none}
   .bt-flip,.bt-mirror{height:36px;min-width:40px;padding:0 6px}.bt-gallery{width:40px;height:40px}.bt-tools{left:8px;top:8px;gap:6px}
