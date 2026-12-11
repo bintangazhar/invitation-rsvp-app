@@ -96,6 +96,7 @@ video.mirror{transform:scaleX(-1)}
 .bt-gallery{display:grid;place-items:center;width:48px;height:48px;padding:0;border:2px solid #16131C;border-radius:50%;background:#fff;color:#16131C;cursor:var(--cur-pointer)}
 .bt-gallery svg{display:block;width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .bt-gallery:focus-visible{outline-offset:2px}
+.bt-next{background:var(--color-success);color:var(--color-on-accent)} /* go on: green, like Selesai */
 /* the camera switcher is one piece with the camera frame, like in preview_kamera.exe: as wide as the picture (set in photobooth.js), right under it */
 .bt-live>#pick{justify-self:center;margin-top:calc(var(--g) * -1);padding:10px 12px;border:2px solid var(--color-line);border-top:0;border-radius:0 0 var(--radius-md) var(--radius-md);background:color-mix(in srgb,var(--color-surface) 92%,transparent)}
 .bt-live>#pick select{height:44px}
