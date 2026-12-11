@@ -17,7 +17,7 @@
   const show = id => {
     screen = id;
     $$('.scr').forEach(s => { s.hidden = s.id !== 's-' + id; });
-    document.body.dataset.scr = REMOTE ? id : ''; $('#open-set').hidden = REMOTE ? id !== 'pay' && id !== 'ready' : id !== 'scan'; $('#cancel').hidden = id !== 'frame' && id !== 'shoot'; $('#quit').close(); $('#big').close();
+    document.body.dataset.scr = REMOTE ? id : ''; $('#open-set').hidden = REMOTE ? id !== 'pay' && id !== 'ready' : id !== 'scan'; $('#cancel').hidden = id !== 'frame' && id !== 'shoot'; $('#set-ic').hidden = REMOTE || (id !== 'frame' && id !== 'shoot'); $('#quit').close(); $('#big').close();
     $('#guest').textContent = ses ? `${ses.name} · No. ${no3(ses.no)}` : '';
     $('#s-' + id).focus({ preventScroll: true });
   };
@@ -370,7 +370,7 @@
     $('#strip').style.setProperty('--ar', frame.w / frame.h);
     strip();
     $$('.bt-slot').forEach((b, i) => { b.disabled = busy || (!shots[i] && !REMOTE); b.classList.toggle('now', i === (now >= 0 ? now : sel)); });
-    $('#go').hidden = busy ? !answer : full; $('#redo').hidden = REMOTE || (!answer && (busy || sel < 0)); $('#cancel').disabled = busy && !answer; $('#reframe').hidden = busy || shots.some(Boolean); if (!$('#reframe').hidden && !hinted) { hinted = true; const b = $('#reframe'); setTimeout(() => { b.classList.add('tip-on'); setTimeout(() => b.classList.remove('tip-on'), 3500); }, 600); } /* the first time, the icon says what it does */ $('#finish').hidden = busy || !full; $('#gallery').hidden = !REMOTE || busy || !!answer || (full && sel < 0);
+    $('#go').hidden = busy ? !answer : full; $('#redo').hidden = REMOTE || (!answer && (busy || sel < 0)); $('#cancel').disabled = busy && !answer; $('#set-ic').disabled = busy && !answer; $('#reframe').hidden = busy || shots.some(Boolean); if (!$('#reframe').hidden && !hinted) { hinted = true; const b = $('#reframe'); setTimeout(() => { b.classList.add('tip-on'); setTimeout(() => b.classList.remove('tip-on'), 3500); }, 600); } /* the first time, the icon says what it does */ $('#finish').hidden = busy || !full; $('#gallery').hidden = !REMOTE || busy || !!answer || (full && sel < 0);
     $('#view .bt-tools').hidden = busy && !answer; // during the countdown and the picture: no buttons over the camera
     $('#shutter').hidden = REMOTE ? busy || !!answer || (full && sel < 0) : busy || !!answer || $('#go').hidden; // the shutter is the big button, when the camera is live and a picture can be taken
     $('#next').hidden = !REMOTE || $('#go').hidden || !!answer || busy; if (!answer) $('#go').hidden = true; // remote: going on is the arrow beside the camera buttons, no bar button
@@ -708,12 +708,13 @@
     if (await openCam('shot', v, $('#test-off'))) { $('#test-k').textContent = `${v.videoWidth} × ${v.videoHeight}`; $('#test-ok').textContent = 'Kamera nyala, siap foto!'; }
   };
   $('#cam-check').addEventListener('click', () => $('#open-set').click());
+  $('#set-ic').addEventListener('click', () => $('#open-set').click()); // the booth's settings stay one tap away during a session
   $('#open-set').addEventListener('click', async () => {
     $('#set').showModal(); showMirror(); $('#sessions').innerHTML = ''; $('#staff').hidden = false; $('#staff-err').textContent = '';
     openTest(); queueText((await all('queue').catch(() => [])).length);
   });
   $('#set-x').addEventListener('click', () => $('#set').close());
-  $('#set').addEventListener('close', () => { staffKey = ''; $('#skey').value = ''; $('#sessions').innerHTML = ''; if (screen === 'scan') toScan(); else if (REMOTE) stopCam(); }); // the remote's camera stays off until the session starts
+  $('#set').addEventListener('close', () => { staffKey = ''; $('#skey').value = ''; $('#sessions').innerHTML = ''; if (screen === 'scan') toScan(); else if (REMOTE) stopCam(); else if (screen === 'frame' || screen === 'shoot') { openHere(); if (screen === 'shoot' && frame) showCrop(); } }); // back in a session: the shoot camera again, with the mirror set there // the remote's camera stays off until the session starts
   // flip: the other side of the phone. The list is set back to "Otomatis", because a camera picked there always wins over the side
   $$('.js-flip').forEach(b => b.addEventListener('click', () => {
     if (busy && !answer) return; // not in the middle of a countdown

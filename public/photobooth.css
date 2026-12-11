@@ -314,3 +314,4 @@ video.mirror{transform:scaleX(-1)}
 @media (prefers-reduced-motion:reduce){.ic-gal *,.ic-link *,.bt-prog-bar i{animation:none}}
 /* the booth at the venue: the camera is set before the session, so the shoot view keeps only mirror beside the shutter */
 @media (hover:hover) and (pointer:fine){body:not(.remote) .bt-view #pick,body:not(.remote) .bt-view .js-flip{display:none}}
+.bt-gear{display:grid;place-items:center;width:44px;padding:0}.bt-gear svg{width:22px;height:22px}.bt-gear:disabled{opacity:.4}
