@@ -2,7 +2,7 @@
    removed once the server has them, so a reload, a crash or a lost connection never costs a guest their pictures. */
 (() => {
   const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
-  const { FRAMES, draw, ready, printSize, RAW, window32 } = window.BoothFrames;
+  const { FRAMES, draw, ready, printSize, RAW, turned, minZoom } = window.BoothFrames;
   const store = { get(k) { try { return localStorage.getItem('ikb-booth-' + k); } catch { return null; } }, set(k, v) { try { v === null ? localStorage.removeItem('ikb-booth-' + k) : localStorage.setItem('ikb-booth-' + k, v); } catch {} } };
   const wait = ms => new Promise(r => setTimeout(r, ms));
   const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -279,20 +279,28 @@
   const canMove = () => aim >= 0 && !!shots[aim] && !$('#still').hidden;
   const showCrop = () => {
     const el = $('#crop'), s = frame.slots[aim]; el.hidden = !s; $('#zoom').hidden = !canMove(); if (!s) return;
-    const p = canMove() ? pos[aim] : { x: .5, y: .5, z: 1 }, v = window32(s, p.z, canMove() ? arOf(aim) : liveRatio()); el.classList.toggle('guide', !canMove()); el.tabIndex = canMove() ? 0 : -1;
-    Object.assign(el.style, { left: (1 - v.w) * p.x * 100 + '%', top: (1 - v.h) * p.y * 100 + '%', width: v.w * 100 + '%', height: v.h * 100 + '%' }); el.classList.toggle('full', v.w > .99 && v.h > .99);
-    $('#zoom [data-z="-1"]').disabled = p.z <= 1; $('#zoom [data-z="1"]').disabled = p.z >= ZMAX; $('#zoom [data-z="0"]').disabled = p.z === 1 && p.x === .5 && p.y === .5; $('#zoom [data-z="m"]').setAttribute('aria-pressed', !!p.f);
+    const guide = !canMove(), p = guide ? { x: .5, y: .5, z: 1 } : pos[aim], ar = guide ? liveRatio() : arOf(aim), r = p.r || 0, zmin = minZoom(s, r, ar), t = turned(s, Math.max(p.z, zmin), r, ar);
+    el.classList.toggle('guide', guide); el.tabIndex = guide ? -1 : 0;
+    const cx = t.bw / 2 + (1 - t.bw) * p.x, cy = t.bh / 2 + (1 - t.bh) * p.y; // the window is shown on the picture as it is, turned the other way
+    Object.assign(el.style, { left: (cx - t.w / 2) * 100 + '%', top: (cy - t.h / 2) * 100 + '%', width: t.w * 100 + '%', height: t.h * 100 + '%', transform: r ? `rotate(${-r}rad)` : '' }); el.classList.toggle('full', t.w > .99 && t.h > .99);
+    $('#zoom [data-z="-1"]').disabled = p.z <= zmin + 1e-6; $('#zoom [data-z="1"]').disabled = p.z >= ZMAX; $('#zoom [data-z="0"]').disabled = p.z === 1 && p.x === .5 && p.y === .5 && !r; $('#zoom [data-z="m"]').setAttribute('aria-pressed', !!p.f);
   };
   const ZMAX = 3;
   const strip = () => draw($('#c-strip'), frame, ses, shots, { width: Math.min(frame.w, 700), pos });
+  // where the middle of the window is, in parts of the picture, and what the picture looks like to it (turn r, zoom z, never below what that turn needs)
+  const look = i => { const p = pos[i], s = frame.slots[i], ar = arOf(i), r = p.r || 0, z = Math.max(p.z, minZoom(s, r, ar)), t = turned(s, z, r, ar); return { p, s, ar, r, z, t, cx: t.bw / 2 + (1 - t.bw) * p.x, cy: t.bh / 2 + (1 - t.bh) * p.y }; };
+  const clamp01 = q => Math.max(0, Math.min(1, q)), at = (c, m) => m > .99 ? .5 : clamp01((c - m / 2) / (1 - m)); // the position that puts the middle of a box of size m at c
   const move = (i, dx, dy) => { // dx, dy: how far the window goes, in parts of the picture
-    const { z } = pos[i], v = window32(frame.slots[i], z, arOf(i)), to = (p, d, size) => size > .99 ? p : Math.max(0, Math.min(1, p + d / (1 - size)));
-    pos[i] = { x: to(pos[i].x, dx, v.w), y: to(pos[i].y, dy, v.h), z, f: pos[i].f }; showCrop(); if (shots[i]) strip();
+    const { p, t, r } = look(i), to = (q, d, size) => size > .99 ? q : clamp01(q + d / (1 - size));
+    pos[i] = { x: to(p.x, dx, t.bw), y: to(p.y, dy, t.bh), z: p.z, f: p.f, r }; showCrop(); if (shots[i]) strip();
   };
-  const zoom = (i, to) => { // around the middle of the window
-    const s = frame.slots[i], p = pos[i], z = Math.max(1, Math.min(ZMAX, to)), a = window32(s, p.z, arOf(i)), b = window32(s, z, arOf(i)), keep = (q, m, n) => n > .99 ? .5 : Math.max(0, Math.min(1, ((1 - m) * q + m / 2 - n / 2) / (1 - n)));
-    pos[i] = { x: keep(p.x, a.w, b.w), y: keep(p.y, a.h, b.h), z, f: p.f }; showCrop(); if (shots[i]) strip();
+  // zoom and turn, around the middle of the window; the turn is kept to ±180° and the zoom never goes below what the turn needs
+  const reframe = (i, { z, r }) => {
+    const { p, s, ar, r: r0, cx, cy } = look(i); r = r === undefined ? r0 : Math.atan2(Math.sin(r), Math.cos(r)); z = Math.max(minZoom(s, r, ar), Math.min(ZMAX, z === undefined ? p.z : z));
+    const t = turned(s, z, r, ar); pos[i] = { x: at(cx, t.bw), y: at(cy, t.bh), z, f: p.f, r }; showCrop(); if (shots[i]) strip();
   };
+  const zoom = (i, to) => reframe(i, { z: to });
+  const QUARTER = Math.PI / 2, snapTurn = i => { const r = pos[i]?.r || 0, q = Math.round(r / QUARTER) * QUARTER; if (r && Math.abs(r - q) < .07) reframe(i, { r: q }); }; // a turn that is nearly straight becomes straight
   const moved = () => { if (blobs.some(Boolean)) saveDraft().catch(() => {}); };
   // dragging: `grab` gives what to do with every movement in pixels, or nothing when there is nothing to move. A short tap stays a tap.
   const draggable = (el, grab) => el.addEventListener('pointerdown', e => {
@@ -308,21 +316,23 @@
   });
   let dragged = -1000, zoomT;
   $('#zoom').addEventListener('click', e => { const d = e.target.closest('button')?.dataset.z; if (!d || !canMove()) return;
-    if (d === 'm') { const p = pos[aim]; pos[aim] = { ...p, x: 1 - p.x, f: !p.f }; showStill(shots[aim], aim); showCrop(); strip(); moved(); return; } // mirror this picture; the same part of it stays in the frame
-    if (+d) zoom(aim, Math.round(pos[aim].z * 5 + +d) / 5); else { pos[aim] = { x: .5, y: .5, z: 1, f: pos[aim].f }; showCrop(); if (shots[aim]) strip(); } moved(); });
+    if (d === 'm') { const p = pos[aim]; pos[aim] = { ...p, x: 1 - p.x, f: !p.f, r: -(p.r || 0) }; showStill(shots[aim], aim); showCrop(); strip(); moved(); return; } // mirror this picture; the same part of it stays in the frame
+    if (d === 'r') { reframe(aim, { r: (pos[aim].r || 0) + QUARTER }); snapTurn(aim); moved(); return; } // turn a quarter, clockwise
+    if (+d) zoom(aim, Math.round(pos[aim].z * 5 + +d) / 5); else { pos[aim] = { x: .5, y: .5, z: 1, f: pos[aim].f, r: 0 }; showCrop(); if (shots[aim]) strip(); } moved(); });
   $('#view').addEventListener('wheel', e => { if (!canMove()) return; e.preventDefault(); zoom(aim, pos[aim].z * Math.exp(-e.deltaY * (e.ctrlKey ? .01 : .0015))); clearTimeout(zoomT); zoomT = setTimeout(moved, 400); }, { passive: false });
-  const fingers = new Map(); let apart = 0; // pinch
+  const fingers = new Map(); let apart = 0, twist = 0; // pinch: the spread of two fingers zooms, the turn of the line between them turns the picture
   const spread = () => { const [a, b] = [...fingers.values()]; return Math.hypot(a.x - b.x, a.y - b.y) || 1; };
-  $('#view').addEventListener('pointerdown', e => { if (e.isPrimary) fingers.clear(); fingers.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (fingers.size === 2) apart = spread(); }, true);
-  $('#view').addEventListener('pointermove', e => { if (!fingers.has(e.pointerId)) return; fingers.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (fingers.size !== 2 || !canMove()) return; const d = spread(); zoom(aim, pos[aim].z * d / apart); apart = d; }, true);
-  for (const type of ['pointerup', 'pointercancel']) addEventListener(type, e => { if (fingers.delete(e.pointerId) && fingers.size === 1) moved(); });
+  const angle = () => { const [a, b] = [...fingers.values()]; return Math.atan2(b.y - a.y, b.x - a.x); };
+  $('#view').addEventListener('pointerdown', e => { if (e.isPrimary) fingers.clear(); fingers.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (fingers.size === 2) { apart = spread(); twist = angle(); } }, true);
+  $('#view').addEventListener('pointermove', e => { if (!fingers.has(e.pointerId)) return; fingers.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (fingers.size !== 2 || !canMove()) return; const d = spread(), g = angle(); reframe(aim, { z: pos[aim].z * d / apart, r: (pos[aim].r || 0) + g - twist }); apart = d; twist = g; }, true);
+  for (const type of ['pointerup', 'pointercancel']) addEventListener(type, e => { if (fingers.delete(e.pointerId) && fingers.size === 1) { if (canMove()) snapTurn(aim); moved(); } });
   draggable($('#crop'), () => { if (!canMove()) return null; const i = aim, b = $('#view').getBoundingClientRect(); return (dx, dy) => { if (aim === i && canMove() && fingers.size < 2) move(i, dx / b.width, dy / b.height); }; }); // the window follows the finger
   $('#crop').addEventListener('keydown', e => { const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (!d || !canMove()) return; e.preventDefault(); move(aim, d[0] * .03, d[1] * .03); moved(); });
   draggable($('#strip'), e => { // in the frame the picture itself follows the finger
     const b = $('#strip').getBoundingClientRect(), k = frame.w / b.width, x = (e.clientX - b.left) * k, y = (e.clientY - b.top) * k, i = frame.slots.findIndex(s => x >= s.x && x <= s.x + s.w && y >= s.y && y <= s.y + s.h);
     if (i < 0 || !shots[i] || finishing) return null;
     if (!busy && sel !== i) choose(i);
-    const s = frame.slots[i]; return (dx, dy) => { const v = window32(s, pos[i].z, arOf(i)); if (shots[i] && !finishing) move(i, -dx * k / s.w * v.w, -dy * k / s.h * v.h); };
+    return (dx, dy) => { if (!shots[i] || finishing) return; const { s, ar, r, t } = look(i), u = t.w * ar / s.w * k, a = -dx * u, b = -dy * u; move(i, (a * Math.cos(r) + b * Math.sin(r)) / ar, -a * Math.sin(r) + b * Math.cos(r)); }; // the picture follows the finger, whatever its turn
   });
   const showStill = (cv, i) => { const st = $('#still'); st.classList.toggle('flip', !!pos[i]?.f); st.width = cv.width; st.height = cv.height; st.getContext('2d').drawImage(cv, 0, 0); st.hidden = false; };
   const choose = i => { sel = i; picking = false; showStill(shots[i], i); paint(-1); }; // a finished picture, back in the large view to move, zoom or take again

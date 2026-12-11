@@ -902,12 +902,20 @@
   // and `pos` { x, y, z } says which part: 0 = left or top, 1 = right or bottom; z = zoom, 1 and up.
   const RAW = 3 / 2, MID = { x: .5, y: .5, z: 1 };
   const window32 = (s, z = 1, ar = RAW) => { const r = s.w / s.h / ar; return r < 1 ? { w: r / z, h: 1 / z } : { w: 1 / z, h: 1 / r / z }; };
+  // r: the picture is turned by r radians (clockwise as it is shown). The window turns with it, so `turned` also gives the box around the window
+  // (bw × bh, parts of the picture) that has to stay inside the picture, and `minZoom` the zoom below which that is not possible at that angle.
+  const turned = (s, z, r, ar = RAW) => { const v = window32(s, z, ar), c = Math.abs(Math.cos(r)), n = Math.abs(Math.sin(r)); return { w: v.w, h: v.h, bw: v.w * c + v.h * n / ar, bh: v.w * ar * n + v.h * c }; };
+  const minZoom = (s, r, ar = RAW) => { const t = turned(s, 1, r, ar); return Math.max(1, Math.round(Math.max(t.bw, t.bh) * 1e6) / 1e6); };
   // f: the picture is mirrored. x is where the window sits as it is shown, so a mirrored picture reads it from the other side
-  const photo = (c, img, s, { x, y, z, f }) => {
+  const photo = (c, img, s, { x, y, z, f, r = 0 }) => {
     const iw = img.videoWidth || img.naturalWidth || img.width, ih = img.videoHeight || img.naturalHeight || img.height; if (!iw || !ih) return;
-    const v = window32(s, z, iw / ih);
-    if (f) { c.save(); c.translate(2 * s.x + s.w, 0); c.scale(-1, 1); x = 1 - x; }
-    c.drawImage(img, iw * (1 - v.w) * x, ih * (1 - v.h) * y, iw * v.w, ih * v.h, s.x, s.y, s.w, s.h);
+    const t = turned(s, Math.max(z, minZoom(s, r, iw / ih)), r, iw / ih);
+    if (f) { c.save(); c.translate(2 * s.x + s.w, 0); c.scale(-1, 1); }
+    if (!r) c.drawImage(img, iw * (1 - t.w) * (f ? 1 - x : x), ih * (1 - t.h) * y, iw * t.w, ih * t.h, s.x, s.y, s.w, s.h);
+    else {
+      const cx = t.bw / 2 + (1 - t.bw) * x, cy = t.bh / 2 + (1 - t.bh) * y, k = s.w / (t.w * iw); // where the middle of the window is, as shown
+      c.save(); c.translate(s.x + s.w / 2, s.y + s.h / 2); c.rotate(f ? -r : r); c.scale(k, k); c.translate(-(f ? 1 - cx : cx) * iw, -cy * ih); c.drawImage(img, 0, 0, iw, ih); c.restore();
+    }
     if (f) c.restore();
   };
   // photos: canvas, image, video or null per slot. `mirror` flips a live video, so the preview behaves like a mirror.
@@ -942,5 +950,5 @@
     if (String.fromCharCode(...b.slice(6, 10)) === 'JFIF') { b[13] = 1; b[14] = b[16] = dpi >> 8; b[15] = b[17] = dpi & 255; }
     return new Blob([b], { type: 'image/jpeg' });
   };
-  window.BoothFrames = { FRAMES, draw, ready, printSize, RAW, window32 };
+  window.BoothFrames = { FRAMES, draw, ready, printSize, RAW, window32, turned, minZoom };
 })();
