@@ -72,19 +72,26 @@ export async function askClef(ai, b64, htm, kind = 'entry', payee = true, month 
     state: STATES[kind](htm),
     questions: {
       ...QUESTIONS,
-      amount: {
+      // asked the other way round ("less than the price?"): Clef answered "at least the price?" for Rp10.000 against Rp95.000 with 0.88, but this one 0.96 vs 0.04
+      under: {
         type: 'noul',
-        instructions: `Is the amount paid in the image ${rp(htm)} or more?`,
+        instructions: `Is the amount paid in the image LESS than ${rp(htm)}?`,
         criteria: {
-          true: `The amount or total is ${htm} rupiah or higher, for example ${[1, 2, 3, 4].map(n => rp(htm * n)).join(', ')}, with or without an admin fee`,
-          false: `The amount is lower than ${htm} rupiah, for example ${[.1, .5, .9].map(n => rp(Math.round(htm * n))).join(', ')}, or no amount is visible`,
+          true: `The amount paid shown in the image is below ${rp(htm)}, for example ${[.01, .05, .1, .5, .9].map(n => rp(Math.round(htm * n))).join(', ')}`,
+          false: `The amount paid shown in the image is ${rp(htm)} or more, for example ${[1, 2, 3, 4].map(n => rp(htm * n)).join(', ')}, with or without an admin fee`,
         },
+      },
+      // a second look at the same thing, because the answers drift when more questions are asked in one call: the lower of the two counts
+      big: {
+        type: 'noul',
+        instructions: `The amount paid is the largest number on the receipt, usually at the top. Is that amount ${rp(htm)} or more?`,
+        criteria: { true: `That amount is ${rp(htm)} or more`, false: `That amount is below ${rp(htm)}, or is not visible` },
       },
       ...(payee ? { payee: payeeQuestion(kind, PAYEES[kind]) } : {}),
       date: dateQuestion(month),
     },
   });
-  const p = { receipt: answers.receipt.noul, done: answers.done.noul, amount: answers.amount.noul };
+  const p = { receipt: answers.receipt.noul, done: answers.done.noul, amount: Math.min(1 - answers.under.noul, answers.big.noul) };
   if (payee) p.payee = answers.payee.noul;
   p.date = answers.date.noul;
   return p;
