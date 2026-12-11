@@ -44,7 +44,7 @@
       <h1 class="plate bt-title"><svg class="pl-cam" viewBox="0 0 16 13" shape-rendering="crispEdges" aria-hidden="true"><path fill="#16131C" d="M5 0h6v1h1v1h3v1h1v9h-1v1H1v-1H0V3h1V2h3V1h1z"/><path fill="#F4F6FA" d="M5 1h6v1h1v1h3v2H1V3h3V2h1z"/><path fill="#FF3EA5" d="M1 5h14v7H1z"/><path fill="#16131C" d="M6 4h4v1h1v1h1v4h-1v1h-1v1H6v-1H5v-1H4V6h1V5h1z"/><path fill="#A8E9FF" d="M6 5h4v1h1v4h-1v1H6v-1H5V6h1z"/><path fill="#fff" d="M6 6h2v2H6z"/><path class="pl-led" fill="#D8FFB0" d="M13 3h1v1h-1z"/></svg><span class="pl-n">IKOBASIK 4.0</span><span class="pl-t">PHOTOBOOTH REMOTE</span></h1>
       <p>Tak bise datang, ke? Tetap bise ikut foto dari HP kamu pakai frame yang gokil dari IKOBASIK 4.0. Fotomu masuk galeri bareng yang hadir, yuhuu!</p>
       <button type="button" class="pill bt-camchk" id="cam-check">Cek kamera dulu</button>
-      <ol class="bt-steps"><li><b class="js-price">Rp10.000</b> per satu sesi</li><li><b>5 menit</b> pilih frame</li><li><b>5 menit</b> sesi potret</li></ol>
+      <ol class="bt-steps"><li><b class="js-price">Rp10.000</b> per satu sesi</li><li><b>Tanpa timer</b> pilih frame dan foto sesukamu</li><li><b>Kamera atau galeri</b> foto dari HP-mu</li></ol>
       <p class="bt-had" id="had" hidden>Sesimu sudah selesai. <a id="had-link" href="/galeri">Buka fotomu</a>, atau beli satu sesi lagi.</p>
     </div>
     <form class="panel bt-buy" id="buy" novalidate>
@@ -87,7 +87,7 @@
       <div class="panel-bar"><span class="pix" id="ready-no">tiket</span><span><i></i><i></i><i></i></span></div>
       <div class="panel-body">
         <h1 id="ready-t">Siap?</h1>
-        <p>Begitu mulai, waktunya jalan: <b>5 menit</b> pilih frame, lalu <b>5 menit</b> sesi fotonya. Cari tempat yang terang dan izinkan kamera.</p>
+        <p>Tidak ada timer, jadi santai saja. Pilih frame, lalu foto langsung dengan kamera atau <b>pakai foto dari galeri HP-mu</b>. Cari tempat yang terang dan izinkan kamera.</p>
         <div class="err" id="ready-err" role="alert"></div>
         <button class="btn" type="button" id="ready-go">Mulai sesi</button>
       </div>
@@ -113,7 +113,7 @@
   </section>
 
   <section class="scr s-frame" id="s-frame" tabindex="-1" aria-label="Pilih frame" hidden>
-    <div class="bt-stage"><canvas id="c-frame" role="img" aria-label="Pratinjau frame"></canvas><button type="button" class="bt-full js-full" aria-label="Lihat frame penuh" title="Lihat penuh"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button></div>
+    <div class="bt-stage"><div class="bt-strip" id="pv"><canvas id="c-frame" role="img" aria-label="Pratinjau frame"></canvas><button type="button" class="bt-full js-full" aria-label="Lihat frame penuh" title="Lihat penuh"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button></div></div>
     <div class="bt-side">
       <h1>Pilih frame</h1>
       <div class="bt-kinds" id="kinds" role="group" aria-label="Ukuran"><button type="button" data-kind="strip">Strip</button><button type="button" data-kind="duo">2 strip</button><button type="button" data-kind="4r">4R</button></div>
@@ -129,7 +129,7 @@
       <div class="bt-bar"><p id="tip" role="status"></p><button type="button" class="btn alt" id="reframe" hidden>Ganti frame</button><button type="button" class="btn alt" id="redo" hidden>Ulang</button><button type="button" class="btn" id="go">Mulai foto</button><button type="button" class="btn alt" id="finish" hidden>Selesai</button></div>
       <label class="bt-pick js-pick" id="pick" hidden><span class="pix">Kamera</span><select class="js-sel" data-cam="shot"></select></label>
     </div>
-    <div class="bt-stage"><div class="bt-strip" id="strip"><canvas id="c-strip" role="img" aria-label="Hasil sementara"></canvas></div><button type="button" class="bt-full js-full" aria-label="Lihat frame penuh" title="Lihat penuh"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button></div>
+    <div class="bt-stage"><div class="bt-strip" id="strip"><canvas id="c-strip" role="img" aria-label="Hasil sementara"></canvas><button type="button" class="bt-full js-full" aria-label="Lihat frame penuh" title="Lihat penuh"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button></div></div>
   </section>
 
   <section class="scr s-done" id="s-done" tabindex="-1" aria-label="Hasil foto" hidden>

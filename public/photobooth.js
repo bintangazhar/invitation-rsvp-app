@@ -166,6 +166,7 @@
   let clockT;
   const startClock = (label, left, onEnd) => {
     clearInterval(clockT);
+    if (REMOTE) { $('#clock').hidden = true; return; } // the remote has no clock: guests take their time
     const end = Date.now() + left, el = $('#clock'); let warned = false;
     $('#clock-k').textContent = label; el.hidden = false;
     const tick = () => {
@@ -195,7 +196,7 @@
     }
     $$('.bt-f').forEach(b => { const on = b.dataset.id === f.id; b.setAttribute('aria-checked', on); b.tabIndex = on ? 0 : -1; });
     $$('#kinds button').forEach(b => b.setAttribute('aria-pressed', b.dataset.kind === kind));
-    $('#c-frame').style.setProperty('--ar', f.w / f.h);
+    $('#pv').style.setProperty('--ar', f.w / f.h);
   };
   $('#kinds').addEventListener('click', e => { const k = e.target.dataset.kind; if (k && k !== kindOf(frame)) pickFrame(inGroup(k, 0)[0]); });
   $('#counts').addEventListener('click', e => { const n = e.target.dataset.part; if (!n || +n === partOf(frame)) return; const l = inGroup(kindOf(frame), +n); pickFrame(l.find(f => f.name === frame.name) || l[0]); $(`#counts [data-part="${n}"]`).focus(); }); // the same design if it has one
@@ -218,6 +219,7 @@
     e.preventDefault(); const l = inGroup(kindOf(frame), partOf(frame)); pickFrame(l[(l.indexOf(frame) + d + l.length) % l.length]); $('.bt-f[aria-checked=true]').focus();
   });
   // full view: the frame as large as the screen allows, to see it clearly on a phone. Live camera while choosing, the pictures taken while shooting.
+  $$('.js-full').forEach(b => b.addEventListener('pointerdown', e => e.stopPropagation()));
   $$('.js-full').forEach(b => b.addEventListener('click', e => {
     e.stopPropagation(); const d = $('#big'), cv = $('#c-big'); cv.style.setProperty('--ar', frame.w / frame.h); d.showModal();
     const loop = () => {
@@ -315,7 +317,7 @@
     $$('.bt-slot').forEach((b, i) => { b.disabled = busy || !shots[i]; b.classList.toggle('now', i === (now >= 0 ? now : sel)); });
     $('#go').hidden = busy ? !answer : full; $('#redo').hidden = !answer && (busy || sel < 0); $('#cancel').disabled = busy && !answer; $('#reframe').hidden = busy || shots.some(Boolean); $('#finish').hidden = busy || !full; $('#pick-photo').hidden = busy || (full && sel < 0);
     $('#go').textContent = answer ? 'Lanjut' : shots.some(Boolean) ? 'Lanjut foto' : 'Mulai foto';
-    $('#tip').textContent = answer ? `Foto ${now + 1} dari ${shots.length}. Geser atau zoom kalau belum pas.` : busy ? `Foto ${now + 1} dari ${shots.length}` : sel >= 0 ? `Foto ${sel + 1}. Geser, zoom, atau ulang. Ketuk foto lain di frame untuk mengaturnya.` : shots.some(Boolean) ? 'Ketuk foto di frame untuk mengaturnya, atau lanjut.' : `${shots.length} foto, hitungan 3 detik tiap foto. Lihat ke kamera.`;
+    $('#tip').textContent = answer ? `Foto ${now + 1} dari ${shots.length}. Geser atau zoom kalau belum pas.` : busy ? `Foto ${now + 1} dari ${shots.length}` : sel >= 0 ? `Foto ${sel + 1}. Geser, zoom, atau ulang. Ketuk foto lain di frame untuk mengaturnya.` : shots.some(Boolean) ? 'Ketuk foto di frame untuk mengaturnya, atau lanjut.' : REMOTE ? `${shots.length} foto, hitungan 3 detik tiap foto. Atau pakai foto dari galeri HP-mu lewat tombol galeri.` : `${shots.length} foto, hitungan 3 detik tiap foto. Lihat ke kamera.`;
   };
   async function toShoot(f, left, draft) {
     frame = f; busy = timeUp = quit = false; sel = -1; answer = null; until = Date.now() + left;

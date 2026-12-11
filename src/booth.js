@@ -29,8 +29,8 @@ import { checkLocked, dropProof, MAX_BODY, readProof, saveProof, TOO_BIG } from 
 import { checkProof } from './verify.js';
 
 const FRAME_MS = 3 * 60_000, PHOTO_MS = 5 * 60_000, BACK_MS = 60_000;
-const REMOTE_FRAME_MS = 5 * 60_000; // the photobooth remote, on a phone, has more time to choose a frame
-const frameMs = s => s.ticket ? REMOTE_FRAME_MS : FRAME_MS;
+const REMOTE_MS = 24 * 3600_000; // the photobooth remote has no clock on screen: a session only ends after a day, so a forgotten one does not stay open for ever
+const frameMs = s => s.ticket ? REMOTE_MS : FRAME_MS, photoMs = s => s.ticket ? REMOTE_MS : PHOTO_MS;
 const GRACE_MS = 5_000; // the choice is sent when the booth's own clock reaches 0, so it arrives a little late
 const TOKEN_MS = 14 * 86_400_000;
 const MAX_UPLOAD = 25_000_000;
@@ -71,8 +71,8 @@ export class PhotoBooth extends DurableObject {
   get(id) { return this.sql.exec('SELECT * FROM sessions WHERE id = ?', id).toArray()[0] ?? null; }
   // what the booth needs to know; `left` is a duration, so the clock of the laptop does not matter
   state(s) {
-    const now = Date.now(), end = s.frame_at ? s.frame_at + PHOTO_MS : s.start + frameMs(s);
-    const over = !!s.done || now >= (s.frame_at ? end : end + PHOTO_MS);
+    const now = Date.now(), end = s.frame_at ? s.frame_at + photoMs(s) : s.start + frameMs(s);
+    const over = !!s.done || now >= (s.frame_at ? end : end + photoMs(s));
     return { id: s.id, no: s.no, name: s.name, frame: s.frame, phase: over ? 'over' : s.frame_at ? 'photo' : 'frame', left: over ? 0 : Math.max(0, end - now) };
   }
   start(pass, no, name) {

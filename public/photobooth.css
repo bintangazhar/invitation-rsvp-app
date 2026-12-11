@@ -63,7 +63,7 @@ video.mirror{transform:scaleX(-1)}
 .bt-view{position:relative;place-self:center;width:100%;height:100%;border:2px solid var(--color-line);border-radius:var(--radius-md);background:#07060B;overflow:hidden}
 .bt-view video,.bt-view>canvas{position:absolute;left:50%;top:50%;width:var(--vw,100%);height:var(--vh,100%);translate:-50% -50%;object-fit:cover}
 .bt-crop{position:absolute;border:3px solid #fff;border-radius:6px;box-shadow:0 0 0 4000px rgba(7,6,11,.6);cursor:grab;touch-action:none}.bt-crop:active{cursor:grabbing}.bt-crop.guide{border-color:transparent;pointer-events:none;box-shadow:0 0 0 4000px rgba(7,6,11,.45)}.bt-crop.full{border-color:transparent;box-shadow:none;cursor:default}
-.bt-strip,.bt-view{touch-action:none}
+.bt-strip,.bt-view{touch-action:none}#pv{touch-action:auto}
 .bt-zoom{position:absolute;right:12px;top:12px;display:flex;border:2px solid #16131C;border-radius:var(--radius-pill);background:#fff;overflow:hidden}.bt-zoom[hidden]{display:none}
 .bt-zoom button{min-width:56px;height:48px;padding:0 14px;border:0;background:none;color:#16131C;font:700 17px var(--font-body);cursor:var(--cur-pointer)}.bt-zoom button+button{border-left:2px solid #16131C}.bt-zoom svg{display:block;width:24px;height:24px;margin:auto;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}.bt-zoom button:disabled{color:#9a95a5}.bt-zoom button:focus-visible{outline-offset:-4px}
 /* camera tools over the picture: flip (front / back) and mirror */
@@ -78,7 +78,8 @@ video.mirror{transform:scaleX(-1)}
 .bt-flash.on{animation:btflash .5s ease-out}
 @keyframes btflash{0%{opacity:1}100%{opacity:0}}
 .bt-bar{min-height:72px;display:flex;align-items:center;gap:16px}
-.bt-bar p{flex:1;font-size:19px;font-weight:600;line-height:1.35}
+.bt-bar p{flex:1;font-size:19px;font-weight:600;line-height:1.35;min-width:0}
+@media (max-width:1100px) and (orientation:landscape){.bt-bar{flex-wrap:wrap}.bt-bar p{flex:1 1 100%}}
 .bt-bar .btn{width:auto;min-width:210px;padding:0 28px;white-space:nowrap}
 .bt-slot{position:absolute;display:grid;place-items:end center;padding:0 0 4%;border:0;background:none;cursor:var(--cur-pointer)}
 .bt-slot span{padding:5px 12px;border:2px solid #16131C;border-radius:var(--radius-pill);background:#fff;color:#16131C;font-weight:700;font-size:15px}
@@ -109,7 +110,9 @@ video.mirror{transform:scaleX(-1)}
 
 /* photobooth remote: on the guest's own phone */
 .s-pay,.s-ready{overflow:auto}
-.s-pay{grid-template-columns:minmax(0,1fr) minmax(0,440px);align-items:start;align-content:start;max-width:1100px;margin:0 auto}
+.s-pay{grid-template-columns:minmax(0,1fr) minmax(0,440px);align-items:start;align-content:start}
+/* the card is centred, but the page itself (and its scrollbar) spans the screen */
+@media (min-width:701px) and (orientation:landscape){.booth .s-pay{padding-inline:max(24px,calc((100% - 1100px) / 2))}}
 .s-pay .bt-intro{align-self:center}
 /* on a phone the intro and the card are one column that scrolls; as a grid the card could hang over the bottom padding and get cut off */
 @media (max-width:700px),(orientation:portrait){.s-pay{display:flex;flex-direction:column;align-items:stretch;gap:24px;padding-bottom:calc(40px + env(safe-area-inset-bottom))}.s-pay>*{flex:none}}
@@ -132,11 +135,11 @@ video.mirror{transform:scaleX(-1)}
 @media (prefers-reduced-motion:reduce){#buy-pick.nudge{animation:none;border-color:#FF3EA5}}
 .bt-had{padding:12px 14px;border:2px solid var(--color-line);border-radius:var(--radius-md);background:var(--color-accent-soft);font-weight:600}
 .bt-had a{color:inherit}
-#s-ready{grid-template-columns:minmax(0,440px) minmax(0,520px);place-content:center;align-items:center}
+#s-ready{grid-template-columns:minmax(0,440px) minmax(0,520px);place-content:center;align-items:stretch}
 #s-ready .panel-body{display:flex;flex-direction:column;gap:16px}#s-ready p{font-size:18px;line-height:1.45}
-.bt-ready-cam{width:100%;margin:0;overflow:hidden}
+.bt-ready-cam{width:100%;margin:0;overflow:hidden;display:flex;flex-direction:column}.bt-ready-cam .panel-body{flex:1;display:flex;flex-direction:column}
 .bt-ready-cam .panel-bar{height:48px;min-height:48px}
-.bt-ready-cam .cam{aspect-ratio:16/10}
+.bt-ready-cam .cam{aspect-ratio:auto;flex:1;min-height:260px}
 .bt-ready-cam .bt-pick{padding:12px 14px}
 .bt-ready-cam .cam-off{background:rgba(7,6,11,.78)}
 #open-mine{display:flex;align-items:center;justify-content:center;text-decoration:none}#open-mine[hidden]{display:none}
@@ -215,7 +218,7 @@ video.mirror{transform:scaleX(-1)}
   #s-ready{display:flex;flex-direction:column;align-items:stretch;gap:20px;overflow:auto;padding-top:12px;padding-bottom:calc(32px + env(safe-area-inset-bottom))}
   #s-ready>*{flex:none;width:min(100%,520px);margin-inline:auto}
   .bt-ready-cam{order:-1}
-  .bt-ready-cam .cam{aspect-ratio:4/3}
+  .bt-ready-cam .cam{aspect-ratio:4/3;flex:none;min-height:0}
   #s-ready .panel-body{gap:14px}#s-ready p{font-size:17px}
 }
 @media (max-height:620px){.booth .btn{height:54px}.bt-top{min-height:60px}.bt-f canvas{height:13dvh;margin-bottom:2px}.bt-f{padding:4px}.many .bt-f canvas{height:9dvh}.many .bt-f{padding:2px}.bt-kinds button{min-height:44px}.bt-side{gap:12px}.bt-steps{margin-top:14px}.bt-steps li{padding:7px 0}}
