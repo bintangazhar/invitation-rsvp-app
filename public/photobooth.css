@@ -138,6 +138,10 @@ video.mirror{transform:scaleX(-1)}
 .bt-qr{display:block;cursor:var(--cur-pointer);width:min(300px,40dvh,100%);aspect-ratio:1;padding:16px;border:2px solid var(--color-line);border-radius:var(--radius-md);background:#fff;box-shadow:4px 4px 0 var(--color-shadow)}
 .bt-qr svg{display:block;width:100%;height:100%}
 #up{font-size:19px;line-height:1.4;max-width:34ch;min-height:2.8em}
+/* the result screen: spacing in steps of 8px (Material UI's scale). The progress bar belongs to the line above it, so it sits 8px under it, not a section gap away */
+.s-done .bt-side{gap:16px;justify-content:safe center}
+#up:has(+ .bt-prog:not([hidden])){min-height:0}
+.s-done .bt-prog{gap:8px}.s-done #up + .bt-prog{margin-top:-8px}
 
 .bt-set{margin:auto;width:min(640px,calc(100vw - 32px));max-height:calc(100dvh - 32px);padding:0;border:2px solid var(--color-line);border-radius:var(--radius-md);background:var(--color-surface);color:var(--color-ink);box-shadow:4px 4px 0 var(--color-shadow);overflow:hidden}
 .bt-set[open]{display:flex;flex-direction:column}
