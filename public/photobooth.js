@@ -506,9 +506,13 @@
   };
   // rate: how fast the clips play meanwhile; 0 = nothing plays, go as fast as the machine can
   // how far the live version is, shown under the result while the guest waits: a bar and about how many seconds are left
-  let prog = null;
+  // sending: files of this session still being uploaded once its live version is made. The bar stays full until the last one is up, because
+  // a bar that is gone while the text still says "1 file lagi" looks like it finished and then went on
+  let prog = null, sending = 0;
   const showProg = () => {
-    const el = $('#prog'), on = !!prog && prog.name === 'live' && screen === 'done' && ses?.id === prog.id; el.hidden = !on; if (!on) return;
+    const live = !!prog && prog.name === 'live' && screen === 'done' && ses?.id === prog.id, up = !live && !prog && sending > 0 && screen === 'done';
+    const el = $('#prog'), on = live || up; el.hidden = !on; if (!on) return;
+    if (up) { el.style.setProperty('--p', '100%'); el.querySelector('i').style.width = '100%'; el.querySelector('.bt-prog-t').textContent = 'Versi live 100% · mengupload ke galeri'; return; }
     const p = Math.max(0, Math.min(1, prog.p)), took = (performance.now() - prog.t0) / 1000, left = p > .08 ? Math.max(1, Math.round(took * (1 - p) / p)) : 0;
     el.style.setProperty('--p', Math.round(p * 100) + '%'); el.querySelector('i').style.width = Math.max(3, p * 100) + '%';
     el.querySelector('.bt-prog-t').textContent = `Versi live ${Math.round(p * 100)}%` + (p >= 1 ? ' · hampir selesai' : left ? ` · ±${left} detik lagi` : ' · menyiapkan…');
@@ -692,10 +696,12 @@
     const todo = (await all('lives').catch(() => [])).filter(j => (failed.get(j.id) || 0) < 3);
     if (screen === 'done' && ses) {
       const mine = left.filter(x => x.sid === ses.id).length;
+      const was = sending; sending = mine && !problem && !todo.some(j => j.id === ses.id && !j.liveDone && j.clips.some(Boolean)) ? mine : 0; if (!!was !== !!sending) showProg();
       $('#up').textContent = REMOTE
         ? (mine && problem ? 'Fotomu aman di HP ini dan diupload otomatis begitu tersambung. Jangan tutup halaman ini dulu.' : mine ? `Mengupload fotomu, ${mine} file lagi… Jangan tutup halaman ini dulu.` : todo.some(j => j.id === ses.id) ? 'Foto sudah siap. Versi live sedang dibuat, jangan tutup halaman ini dulu…' : (autoPay ? 'Foto dan versi live sudah siap, dan sudah masuk galeri bersama.' : 'Foto dan versi live sudah siap. Fotomu masuk galeri bersama setelah panitia mengecek pembayaranmu.'))
         : mine && problem ? 'Fotomu aman di sini dan diupload otomatis begitu tersambung. Scan QR-nya sekarang, buka lagi nanti.' : mine ? `Mengupload fotomu, ${mine} file lagi…` : todo.some(j => j.id === ses.id) ? 'Foto sudah siap. Versi live sedang dibuat…' : 'Foto dan versi live sudah siap di HP kamu.';
     }
+    if (screen !== 'done' && sending) { sending = 0; showProg(); }
     const n = left.length; $('#open-set').textContent = n && problem ? `Pengaturan · ${n} belum terupload` : 'Pengaturan';
     if ($('#set').open) queueText(n);
   };
