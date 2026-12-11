@@ -26,7 +26,7 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png?v=1">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@400;500;700;900&family=Space+Grotesk:wght@400;500;600;700&family=Silkscreen&display=swap">
-<link rel="stylesheet" href="styles.css?v=804be57f55">
+<link rel="stylesheet" href="styles.css?v=1c0b05435a">
 <script>/* set theme before paint */(function(){var t=localStorage.getItem('ikb-theme');if(t!=='light'&&t!=='dark')t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.dataset.theme=t})();</script>
 </head>
 <body>
@@ -274,7 +274,7 @@
         </div>
         <div class="guests" style="margin-top:28px">
           <div style="display:flex;justify-content:space-between;align-items:center"><h2>Photobooth remote</h2><span class="tag" id="rm-count">0</span></div>
-          <p class="ci-note muted" style="margin-top:8px">Untuk yang gak hadir, foto dari HP sendiri: <a href="/remote" id="rm-link">/remote</a>. Bayarnya ke QRIS photobooth, bukan QRIS HTM. Fotonya bisa langsung disimpan pembeli, tapi baru masuk galeri setelah kamu cocokkan buktinya dengan mutasi QRIS lalu setujui.</p>
+          <p class="ci-note muted" style="margin-top:8px">Untuk yang gak hadir, foto dari HP sendiri: <a href="/remote" id="rm-link">/remote</a>. Bayarnya ke QRIS photobooth, bukan QRIS HTM.</p>
           <div class="field" style="margin-top:16px"><label class="pix muted" for="vc-code">Kode voucher (1 kode = sesi gratis, bisa dipakai berkali-kali)</label><div style="display:flex;gap:8px"><input id="vc-code" maxlength="30" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="B1NTANG" style="flex:1;min-width:0"><button type="button" class="pill" id="vc-add">Tambah</button></div><div class="err" id="vc-err" role="alert"></div></div>
           <label class="check" style="margin-top:12px"><input id="vc-on" type="checkbox" checked><span><b>Tampilkan kolom kode voucher</b><small>Kalau dimatikan, kolomnya hilang dari halaman remote dan semua kode tidak berlaku. Daftar kodenya tetap tersimpan.</small></span></label>
           <ul id="vc-list" class="mg-list" style="margin-bottom:16px"></ul>
@@ -435,7 +435,7 @@
   <form method="dialog"><button class="btn alt">Tutup</button></form>
 </dialog>
 <div class="toast" id="toast" role="status"></div>
-<script src="vendor/qrcode.js?v=804be57f55"></script>
-<script src="app.js?v=804be57f55"></script>
+<script src="vendor/qrcode.js?v=1c0b05435a"></script>
+<script src="app.js?v=1c0b05435a"></script>
 </body>
 </html>

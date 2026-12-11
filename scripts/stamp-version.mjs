@@ -25,7 +25,7 @@ for (const f of ASSETS) {
 }
 writeFileSync(pub + 'index.html', html);
 // the photobooth and gallery pages borrow styles.css and the vendor scripts, which are cached for a year; their own files are revalidated on every load
-for (const page of ['photobooth.html', 'galeri.html']) {
+for (const page of ['photobooth.html', 'galeri.html', '404.html']) {
   let own = stripV(read(page));
   for (const f of ASSETS) own = own.replaceAll(`"${f}"`, `"${f}?v=${id}"`);
   writeFileSync(pub + page, own);
