@@ -253,7 +253,6 @@ video.mirror{transform:scaleX(-1)}
   .s-scan .bt-steps{margin-top:16px}.s-scan .bt-steps li{padding:9px 0}
   .bt-scan .cam{height:auto;aspect-ratio:1/.9}
   .bt-guest{visibility:hidden}
-  .bt-live:has(.bt-zoom:not([hidden])) .bt-tools>:not(.bt-gallery):not(.bt-shutter):not(.bt-next):not(.bt-mirror){display:none}
   .bt-zoom{border-radius:10px}.bt-zoom button{min-width:32px;height:30px;padding:0 4px}.bt-zoom svg{width:16px;height:16px}
 }
 @media (max-width:400px){.bt-bar .btn{padding:0 10px;font-size:15px}.bt-flip,.bt-mirror{font-size:14px}.bt-clock b{font-size:30px}}

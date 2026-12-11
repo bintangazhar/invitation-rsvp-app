@@ -64,7 +64,7 @@
     // Phones can expose only one camera in enumerateDevices even when facingMode
     // can switch between the front and rear cameras. Keep the remote flip control
     // available and let getUserMedia decide whether the other side exists.
-    $$('.js-pick').forEach(p => { p.hidden = p.id === 'pick' ? !cams.length : cams.length < 2; }); // the icon in the camera row of the shoot view is always there on a computer, even with one camera$$('.js-flip').forEach(b => { b.hidden = cams.length < 2 && !REMOTE; });
+    $$('.js-pick').forEach(p => { p.hidden = p.id === 'pick' ? !cams.length : cams.length < 2; }); // the icon in the camera row of the shoot view is always there on a computer, even with one camera$$('.js-flip').forEach(b => { b.hidden = cams.length < 2 && !REMOTE && !matchMedia('(pointer:coarse)').matches; // a phone often lists one camera but still has a front and a back });
   };
   const CAM_ERR = { NotAllowedError: 'Izin kamera ditolak. Izinkan kamera di pengaturan browser, lalu coba lagi.', NotFoundError: 'Kamera tidak ditemukan. Cek kabelnya, lalu coba lagi.', NotReadableError: 'Kamera sedang dipakai aplikasi lain. Tutup aplikasinya, lalu coba lagi.' };
   // opens the camera for `kind` in `video`; true when the picture is running
