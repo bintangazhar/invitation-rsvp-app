@@ -9,8 +9,8 @@ const PAY_FIRST_SINCE = '2026-12-10T16:00:37.000Z';
 export const isLocked = (rec, htm) => htm > 0 && !rec.proof && !rec.granted && !isOwner(rec.name) && String(rec.at) > PAY_FIRST_SINCE;
 export const checkLocked = async (kv, rec) => !rec.proof && isLocked(rec, (await readConfig(kv)).htm);
 
-const MAX_PROOF = 10_240; // bytes; the page shrinks every picture to less than 10 KB
-export const MAX_BODY = 20_000; // the same as base64, plus the other fields
+const MAX_PROOF = 40_960; // bytes; the page shrinks every picture to less than 40 KB (smaller made the amount and date unreadable for Clef)
+export const MAX_BODY = 60_000; // the same as base64, plus the other fields
 export const TOO_BIG = 'Gambar bukti bayar terlalu besar. Muat ulang halaman ini, lalu coba lagi'; // only a page from before the shrinking sends one
 
 // base64 → { bytes } or { error }

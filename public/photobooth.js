@@ -766,7 +766,7 @@
     try { await enter(await call('start')); }
     catch (x) { btn.disabled = false; if (x.status === 409 || x.status === 404) { if (x.status === 404) store.set('remote', null); toast(x.message); remoteHome(); } else $('#ready-err').textContent = x.status ? x.message : 'Koneksi gagal, coba lagi'; }
   });
-  // proof of payment: any photo or screenshot becomes a JPEG of less than 10 KB, the same as on the RSVP form (app.js)
+  // proof of payment: any photo or screenshot becomes a JPEG of less than 40 KB, the same as on the RSVP form (app.js)
   let proof = '';
   const proofJpeg = async file => {
     const url = URL.createObjectURL(file);
@@ -777,7 +777,7 @@
         const k = side / Math.max(w, h), cv = document.createElement('canvas');
         cv.width = Math.max(1, Math.round(w * k)); cv.height = Math.max(1, Math.round(h * k));
         const c = cv.getContext('2d'); c.fillStyle = '#fff'; c.fillRect(0, 0, cv.width, cv.height); c.imageSmoothingQuality = 'high'; c.drawImage(img, 0, 0, cv.width, cv.height);
-        for (const q of [.7, .6, .5, .35]) { const b64 = cv.toDataURL('image/jpeg', q).split(',')[1]; if (b64.length * .75 < 10_000) return b64; }
+        for (const q of [.7, .6, .5, .35]) { const b64 = cv.toDataURL('image/jpeg', q).split(',')[1]; if (b64.length * .75 < 40_000) return b64; }
       }
     } finally { URL.revokeObjectURL(url); }
   };

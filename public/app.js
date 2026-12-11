@@ -173,7 +173,7 @@
   if (draft) { $('#f-name').value = draft.name || ''; $('#f-phone').value = draft.phone || ''; for (const k in counts) { counts[k] = Math.min(LIMIT[k], Math.max(0, +draft[k] || 0)); $('#v-' + k).textContent = counts[k]; } }
 
   const needProof = on => { $('#pf-opt').textContent = on ? ' (wajib)' : ' (opsional)'; $('#pf-later').hidden = on; };
-  /* proof of payment: any photo or screenshot becomes a JPEG of less than 10 KB. Smaller beats blurrier: the text stays readable at
+  /* proof of payment: any photo or screenshot becomes a JPEG of less than 40 KB. Smaller beats blurrier: the text stays readable at
      quality .35 and up, so the picture shrinks until it fits. */
   let pfRun = 0; // changes with every picture, so a late answer about an earlier one is ignored
   const pfMsg = (text, kind = '') => { const m = $('#pf-msg'); m.textContent = text; m.dataset.kind = kind; };
@@ -188,7 +188,7 @@
         const k = side / Math.max(w, h), cv = document.createElement('canvas');
         cv.width = Math.max(1, Math.round(w * k)); cv.height = Math.max(1, Math.round(h * k));
         const c = cv.getContext('2d'); c.fillStyle = '#fff'; c.fillRect(0, 0, cv.width, cv.height); c.imageSmoothingQuality = 'high'; c.drawImage(img, 0, 0, cv.width, cv.height);
-        for (const q of [.7, .6, .5, .35]) { const b64 = cv.toDataURL('image/jpeg', q).split(',')[1]; if (b64.length * .75 < 10_000) return b64; }
+        for (const q of [.7, .6, .5, .35]) { const b64 = cv.toDataURL('image/jpeg', q).split(',')[1]; if (b64.length * .75 < 40_000) return b64; }
       }
     } finally { URL.revokeObjectURL(url); }
   };
