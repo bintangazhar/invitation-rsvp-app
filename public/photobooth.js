@@ -654,11 +654,11 @@
       URL.revokeObjectURL(resultUrl); resultUrl = URL.createObjectURL(strip); resultBlob = strip;
       const img = $('#result'); img.src = resultUrl; img.hidden = false; $('#result-live').hidden = true; img.style.setProperty('--ar', frame.w / frame.h);
       const link = `${location.origin}/galeri#${g.id}`; $('#open-mine').href = link;
+      const qr = qrcode(0, 'M'); $('#qr').href = link; qr.addData(link); qr.make(); $('#qr').innerHTML = qr.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
       if (REMOTE) {
         const t = JSON.parse(store.get('ticket') || 'null');
         $('#mine-hint').textContent = 'Simpan tautan fotomu. Siapa pun yang punya tautan ini bisa membuka fotomu, jadi jangan dibagikan sembarangan.';
         $('#up').textContent = 'Mengupload fotomu…'; show('done'); pump(); makeLives(); $('#close').textContent = 'Selesai'; return; }
-      const qr = qrcode(0, 'M'); $('#qr').href = link; qr.addData(link); qr.make(); $('#qr').innerHTML = qr.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
       $('#up').textContent = 'Mengupload fotomu…';
       show('done'); pump(); makeLives();
       let s = 60; clearInterval(closeT);

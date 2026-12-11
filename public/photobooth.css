@@ -188,9 +188,9 @@ video.mirror{transform:scaleX(-1)}
 .bt-ready-cam .bt-pick{padding:12px 14px}
 .bt-ready-cam .cam-off{background:rgba(7,6,11,.78)}
 #open-mine{display:flex;align-items:center;justify-content:center;text-decoration:none}#open-mine[hidden]{display:none}
-.remote #dl-mine{display:flex;align-items:center;justify-content:center;gap:4px}
+.remote #dl-mine{display:none}
 .bt-mine{font-size:16px;line-height:1.45;max-width:34ch;color:var(--color-ink-soft)}
-.remote .bt-qr{display:none}
+.remote .bt-qr{width:min(220px,30dvh,100%);padding:12px}
 
 /* the settings window: on the photobooth remote only the camera check */
 .js-remote{display:none}.remote .js-remote{display:block}.remote .js-venue{display:none!important}
