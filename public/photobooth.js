@@ -661,7 +661,7 @@
         $('#up').textContent = 'Mengupload fotomu…'; show('done'); pump(); makeLives(); $('#close').textContent = 'Selesai'; return; }
       $('#up').textContent = 'Mengupload fotomu…';
       show('done'); pump(); makeLives();
-      let s = 60; clearInterval(closeT);
+      let s = 120; clearInterval(closeT);
       const tick = () => { $('#close').textContent = `Selesai (${s})`; if (s-- <= 0) closeDone(); };
       closeT = setInterval(tick, 1000); tick();
     } catch (e) { console.error(e); $('#tip').textContent = 'Fotonya gagal disusun. Tekan Selesai untuk coba lagi.'; $('#finish').hidden = false; $('#go').hidden = true; }
