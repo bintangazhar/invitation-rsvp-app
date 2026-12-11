@@ -232,7 +232,7 @@ video.mirror{transform:scaleX(-1)}
 @media (max-width:700px){.s-pay{grid-template-columns:minmax(0,1fr)}.bt-brand{font-size:15px}.bt-clock .pix{display:none}.bt-bar{flex-wrap:wrap}.bt-bar p{flex:1 1 100%}.bt-bar .btn{flex:1 0 auto}.scr{gap:20px;padding-inline:16px}.bt-steps,.bt-intro p{font-size:17px}}
 /* a phone: the camera and the card are one column that scrolls, like the payment screen (as grid rows the two cards sat on top of each other) */
 @media (max-width:700px),(orientation:portrait){
-  #s-ready{display:flex;flex-direction:column;align-items:stretch;gap:20px;overflow:auto;padding-top:12px;padding-bottom:calc(32px + env(safe-area-inset-bottom))}
+  #s-ready{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;justify-content:safe center;gap:20px;overflow:auto;padding-top:12px;padding-bottom:calc(32px + env(safe-area-inset-bottom))}
   #s-ready>*{flex:none;width:min(100%,520px);margin-inline:auto}
   .bt-ready-cam{order:-1}
   .bt-ready-cam .cam{aspect-ratio:var(--cam-ar,4/3);max-height:70dvh;flex:none;min-height:0} /* the shape of the camera (set in photobooth.js), so nothing is cut off */
