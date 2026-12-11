@@ -61,7 +61,7 @@ video.mirror{transform:scaleX(-1)}
 .bt-side .btn{flex:none}
 
 .s-shoot{grid-template-columns:minmax(0,1.9fr) minmax(0,1fr)}
-.bt-live{position:relative;display:grid;grid-template-rows:minmax(0,1fr) auto auto;gap:16px;min-height:0;container-type:inline-size}
+.bt-live{--g:16px;position:relative;display:grid;grid-template-rows:minmax(0,1fr) auto auto;gap:var(--g);min-height:0;container-type:inline-size}
 .bt-view{position:relative;place-self:center;width:100%;height:100%;border:2px solid var(--color-line);border-radius:var(--radius-md);background:#07060B;overflow:hidden}
 .bt-view>canvas.flip{scale:-1 1}
 .bt-view video,.bt-view>canvas{position:absolute;left:50%;top:50%;width:var(--vw,100%);height:var(--vh,100%);translate:-50% -50%;object-fit:cover}
@@ -71,14 +71,23 @@ video.mirror{transform:scaleX(-1)}
 .bt-zoom{position:absolute;z-index:3;display:flex;flex-direction:column;border:2px solid #16131C;border-radius:var(--radius-md);background:#fff;overflow:hidden}.bt-zoom[hidden]{display:none}
 .bt-zoom button{min-width:40px;height:36px;padding:0 8px;border:0;background:none;color:#16131C;font:700 17px var(--font-body);cursor:var(--cur-pointer)}.bt-zoom button+button{border-top:2px solid #16131C}.bt-zoom svg{display:block;width:20px;height:20px;margin:auto;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}.bt-zoom button:disabled{color:#9a95a5}.bt-zoom button:focus-visible{outline-offset:-4px}
 /* camera tools over the picture: flip (front / back) and mirror */
-.bt-tools{position:absolute;left:12px;top:12px;z-index:2;display:flex;gap:8px}
+.bt-tools{position:absolute;left:12px;top:12px;z-index:2;display:flex;align-items:center;gap:8px}
 .cam .bt-tools,.bt-view .bt-tools{left:50%;top:auto;bottom:12px;translate:-50% 0} /* every camera view: flip and mirror at the bottom, in the middle */
 .bt-flip,.bt-mirror{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:36px;min-width:40px;padding:0 8px;border:2px solid #16131C;border-radius:var(--radius-pill);background:#fff;color:#16131C;font:700 15px var(--font-body);white-space:nowrap;cursor:var(--cur-pointer)}.bt-flip[hidden]{display:none}
 
 .bt-flip svg,.bt-mirror svg{display:block;flex:none;width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .bt-mirror[aria-pressed=true]{background:#D8FFB0}
-.bt-flip:focus-visible,.bt-mirror:focus-visible{outline-offset:2px}
-.bt-count{position:absolute;inset:auto 0 3%;text-align:center;font-family:var(--font-display);font-weight:900;font-size:min(17cqw,22dvh);line-height:1;color:#fff;-webkit-text-stroke:10px #16131C;paint-order:stroke fill;pointer-events:none}
+.bt-flip:focus-visible,.bt-mirror:focus-visible,.bt-shutter:focus-visible{outline-offset:2px}
+/* shutter: between flip and mirror, a little larger than they are */
+.bt-shutter{display:grid;place-items:center;width:64px;height:64px;padding:0;border:3px solid #16131C;border-radius:50%;background:#fff;cursor:var(--cur-pointer)}
+.bt-shutter svg{display:block;width:26px;height:26px;fill:none;stroke:#16131C;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.bt-shutter span{display:grid;place-items:center;width:44px;height:44px;border:2px solid #16131C;border-radius:50%;background:var(--color-accent);transition:transform .1s}
+.bt-shutter:active span{transform:scale(.88)}
+/* the camera switcher is one piece with the camera frame, like in preview_kamera.exe: as wide as the picture (set in photobooth.js), right under it */
+.bt-live>#pick{justify-self:center;margin-top:calc(var(--g) * -1);padding:10px 12px;border:2px solid var(--color-line);border-top:0;border-radius:0 0 var(--radius-md) var(--radius-md);background:color-mix(in srgb,var(--color-surface) 92%,transparent)}
+.bt-live>#pick select{height:44px}
+.bt-live:has(#pick:not([hidden])) .bt-view{align-self:end;border-bottom-left-radius:0;border-bottom-right-radius:0}
+.bt-count{position:absolute;inset:3% 0 auto;text-align:center;font-family:var(--font-display);font-weight:900;font-size:min(17cqw,22dvh);line-height:1;color:#fff;-webkit-text-stroke:10px #16131C;paint-order:stroke fill;pointer-events:none}
 .bt-flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}
 .bt-flash.on{animation:btflash .5s ease-out}
 @keyframes btflash{0%{opacity:1}100%{opacity:0}}
@@ -210,7 +219,7 @@ video.mirror{transform:scaleX(-1)}
   .s-shoot .bt-stage{container-type:inline-size;width:100%}
   .s-shoot .bt-strip{width:min(100%,calc(100dvh * var(--ar,1)))}
   .s-shoot .bt-strip,.s-shoot .bt-strip canvas{touch-action:pan-y}
-  .bt-live{gap:10px}
+  .bt-live{--g:10px}
   .bt-bar{min-height:0;gap:10px}.bt-bar p{font-size:16px}.bt-bar .btn{min-width:0;height:52px;padding:0 16px;font-size:16px}
   .bt-frames,.bt-frames.many,.bt-frames.many.most{grid-auto-flow:column;grid-template-columns:none;grid-auto-columns:84px;overflow-x:auto;overflow-y:hidden;flex:none}
   .bt-side{justify-content:flex-start;gap:14px}
@@ -249,7 +258,7 @@ video.mirror{transform:scaleX(-1)}
   .scr{gap:16px;padding:4px max(16px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
   .s-shoot{grid-template-columns:minmax(0,1fr) auto;grid-template-rows:minmax(0,1fr)}
   .s-shoot .bt-stage{width:min(28vw,220px)}
-  .bt-live{grid-template-rows:minmax(0,1fr) auto;gap:8px}
+  .bt-live{grid-template-rows:minmax(0,1fr) auto;--g:8px}
   .bt-bar{min-height:0;flex-wrap:wrap;gap:6px 8px}.bt-bar p{flex:1 1 100%;font-size:14px;line-height:1.3}
   .bt-bar .btn{flex:1 0 auto;min-width:0;padding:0 16px;font-size:14px}
   .bt-pick{display:none}

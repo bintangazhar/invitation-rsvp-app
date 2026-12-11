@@ -267,7 +267,7 @@
     let w;
     if (matchMedia('(orientation:portrait) and (max-width:600px)').matches) w = Math.min(box.width, innerHeight * .72 * ar); // a phone: as wide as the screen, as high as most of it at most
     else { v.style.width = v.style.height = '100%'; w = Math.min(box.width, v.clientHeight * ar); }
-    v.style.width = w + 'px'; v.style.height = w / ar + 'px'; showCrop(); placeZoom();
+    v.style.width = $('#pick').style.width = w + 'px'; v.style.height = w / ar + 'px'; showCrop(); placeZoom();
   };
   // the zoom buttons stand in a column just right of the picture, at its bottom; with no room beside it (a wide picture) they sit over its right edge
   const placeZoom = () => {
@@ -342,8 +342,9 @@
     strip(); fitView(now >= 0 ? now : sel >= 0 ? sel : shots.findIndex(s => !s));
     $$('.bt-slot').forEach((b, i) => { b.disabled = busy || !shots[i]; b.classList.toggle('now', i === (now >= 0 ? now : sel)); });
     $('#go').hidden = busy ? !answer : full; $('#redo').hidden = !answer && (busy || sel < 0); $('#cancel').disabled = busy && !answer; $('#reframe').hidden = busy || shots.some(Boolean); $('#finish').hidden = busy || !full; $('#bar-gallery').hidden = !REMOTE || busy || (full && sel < 0) || (!picking && sel < 0);
+    $('#shutter').hidden = busy || !!answer || $('#go').hidden || (REMOTE && !picking) || !$('#still').hidden; // the shutter is the big button, when the camera is live and a picture can be taken
     $('#go').textContent = answer ? 'Lanjut' : REMOTE ? (picking ? 'Pakai kamera' : 'Lanjut') : shots.some(Boolean) ? 'Lanjut foto' : 'Mulai foto'; $('#redo').textContent = REMOTE && !answer ? 'Ulang kamera' : 'Ulang';
-    $('#tip').textContent = answer ? `Foto ${now + 1} dari ${shots.length}. Geser atau zoom kalau belum pas.` : busy ? `Foto ${now + 1} dari ${shots.length}` : sel >= 0 ? (REMOTE ? `Foto ${sel + 1}. Geser, zoom, atau ganti: ulang pakai kamera atau ambil dari galeri.` : `Foto ${sel + 1}. Geser, zoom, atau ulang. Ketuk foto lain di frame untuk mengaturnya.`) : shots.some(Boolean) ? (REMOTE ? (picking ? 'Foto berikutnya: pakai kamera atau ambil dari galeri. Ketuk foto di frame untuk mengaturnya.' : 'Ketuk foto di frame untuk mengaturnya, atau lanjut.') : 'Ketuk foto di frame untuk mengaturnya, atau lanjut.') : REMOTE ? `${shots.length} foto. Pakai kamera (hitungan 3 detik tiap foto) atau ambil dari galeri HP-mu.` : `${shots.length} foto, hitungan 3 detik tiap foto. Lihat ke kamera.`;
+    $('#tip').textContent = answer ? `Foto ${now + 1} dari ${shots.length}. Geser atau zoom kalau belum pas.` : busy ? `Foto ${now + 1} dari ${shots.length}` : sel >= 0 ? (REMOTE ? `Foto ${sel + 1}. Geser, zoom, atau ganti: ulang pakai kamera atau ambil dari galeri.` : `Foto ${sel + 1}. Geser, zoom, atau ulang. Ketuk foto lain di frame untuk mengaturnya.`) : shots.some(Boolean) ? (REMOTE ? (picking ? `Foto ${shots.findIndex(x => !x) + 1}: pakai kamera atau ambil dari galeri. Ketuk foto di frame untuk mengaturnya.` : 'Ketuk foto di frame untuk mengaturnya, atau lanjut.') : 'Ketuk foto di frame untuk mengaturnya, atau lanjut.') : REMOTE ? `${shots.length} foto. Pakai kamera (hitungan 3 detik tiap foto) atau ambil dari galeri HP-mu.` : `${shots.length} foto, hitungan 3 detik tiap foto. Lihat ke kamera.`;
   };
   async function toShoot(f, left, draft) {
     frame = f; busy = timeUp = quit = false; sel = -1; answer = null; until = Date.now() + left;
@@ -439,6 +440,7 @@
     if (last !== undefined && (sel >= 0 || shots.every(Boolean))) choose(last); else paint(-1);
   });
   $('#go').addEventListener('click', () => { if (answer) answer(false); else if (REMOTE && !busy && !picking) { picking = true; sel = -1; $('#still').hidden = true; paint(-1); } else shoot(shots.map((s, i) => s ? -1 : i).filter(i => i >= 0)); });
+  $('#shutter').addEventListener('click', () => $('#go').click());
   $('#redo').addEventListener('click', () => { if (answer) answer(true); else if (sel >= 0) shoot([sel]); });
   $('#strip').addEventListener('click', e => { const b = e.target.closest('.bt-slot'); if (!b || b.disabled || performance.now() - dragged < 300) return; if (e.target.closest('span')) shoot([+b.dataset.i]); else choose(+b.dataset.i); });
 
@@ -579,12 +581,17 @@
   // cancelled: the pictures are dropped and the pass gets its session back
   $('#cancel').addEventListener('click', () => $('#quit').showModal());
   $('#quit-no').addEventListener('click', () => $('#quit').close());
+  let quitting = false;
   $('#quit-yes').addEventListener('click', async () => {
-    if (choosing || finishing || (screen !== 'frame' && screen !== 'shoot')) return;
-    const id = ses.id; clearInterval(clockT); quit = true; answer?.(false);
-    await tx(['drafts'], 'readwrite', t => { t.objectStore('drafts').delete(id); }).catch(() => {});
-    call('done', { body: { id, empty: true } }).catch(() => {}); // no connection: scanning the pass again continues this session
-    toScan(); scanSay('idle', 'Sesi dibatalkan');
+    if (quitting || (screen !== 'frame' && screen !== 'shoot')) return;
+    if (choosing || finishing) { $('#quit').close(); toast('Sebentar, sesinya sedang diproses. Coba lagi sesaat lagi.'); return; }
+    quitting = true; $('#quit').close(); $('#cancel').disabled = true; toast('Membatalkan sesi…'); // the remote asks the server before it changes screen: say it at once, so nobody taps twice
+    try {
+      const id = ses.id; clearInterval(clockT); quit = true; answer?.(false);
+      await tx(['drafts'], 'readwrite', t => { t.objectStore('drafts').delete(id); }).catch(() => {});
+      call('done', { body: { id, empty: true } }).catch(() => {}); // no connection: scanning the pass again continues this session
+      toScan(); scanSay('idle', 'Sesi dibatalkan');
+    } finally { quitting = false; }
   });
   let finishing = false, resultUrl = '', resultBlob = null, closeT;
   async function finish() {
