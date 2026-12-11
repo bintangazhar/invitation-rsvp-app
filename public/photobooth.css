@@ -112,7 +112,7 @@ video.mirror{transform:scaleX(-1)}
 @media (hover:hover) and (pointer:fine){.bt-live>#pick2{display:none}}
 @media (hover:none),(pointer:coarse){.bt-live:has(#pick2:not([hidden])) .bt-view{align-self:end;border-bottom-left-radius:0;border-bottom-right-radius:0}}
 /* the camera switcher is one piece with the camera frame, like in preview_kamera.exe: as wide as the picture (set in photobooth.js), right under it */
-.bt-count{position:absolute;inset:3% 0 auto;text-align:center;font-family:var(--font-display);font-weight:900;font-size:min(17cqw,22dvh);line-height:1;color:#fff;-webkit-text-stroke:10px #16131C;paint-order:stroke fill;pointer-events:none}
+.bt-count{position:absolute;inset:auto 0 4%;text-align:center;font-family:var(--font-display);font-weight:900;font-size:min(17cqw,22dvh);line-height:1;color:#fff;-webkit-text-stroke:10px #16131C;paint-order:stroke fill;pointer-events:none}
 .bt-flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}
 .bt-flash.on{animation:btflash .5s ease-out}
 @keyframes btflash{0%{opacity:1}100%{opacity:0}}
