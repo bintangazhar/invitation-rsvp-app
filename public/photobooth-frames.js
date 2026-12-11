@@ -666,7 +666,7 @@
     sheet('mediabesar', 'Media pass', 'steps', 20, {
       base(c, g) {
         cover(c, night, 0, 0, 1200, 1800); box(c, 18, 18, 1164, 1764, holoFill(c, 700, 900), 54, 8); box(c, 34, 34, 1132, 1732, null, 42, 6, 'rgba(255,255,255,.7)'); box(c, 520, 44, 160, 30, INK, 15);
-        chrome(c, 'VIP', 60, 228, 190, { align: 'left', max: 380 }); text(c, 'Media pass', 1140, 118, { size: 36, font: P, align: 'right' }); text(c, 'IKOBASIK 4.0', 1140, 178, { size: 56, font: D, weight: 900, align: 'right', max: 620 }); text(c, 'Chrome Nostalgia Edition', 1140, 226, { size: 30, font: P, align: 'right' });
+        chrome(c, 'VIP', 60, 228, 190, { align: 'left', max: 380 }); text(c, 'Media pass', 1140, 118, { size: 36, font: P, align: 'right' }); text(c, "IKOM '19", 1140, 178, { size: 56, font: D, weight: 900, align: 'right', max: 620 }); text(c, 'Chrome Nostalgia Edition', 1140, 226, { size: 30, font: P, align: 'right' });
         this.slots.forEach(s => { box(c, s.x + 7, s.y + 8, s.w, s.h, INK, s.r, 8); box(c, s.x, s.y, s.w, s.h, '#fff', s.r, 10); }); footer(c, g, INK); bars(c, 60, 1640, 300, 26);
       },
       anim(c, t) { sheen(c, 1200, 1800, t); tape(c, 1010, 1690, 220, -.08, t, '2019'); cat(c, 430, 800, 1664, t, 100); loves(c, [[600, 820], [600, 1500]], t, 50, 240); },
