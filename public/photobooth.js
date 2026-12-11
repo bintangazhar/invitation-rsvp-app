@@ -306,7 +306,6 @@
     const t = turned(s, z, r, ar); pos[i] = { x: at(cx, t.bw), y: at(cy, t.bh), z, f: p.f, r }; showCrop(); if (shots[i]) strip();
   };
   const zoom = (i, to) => reframe(i, { z: to });
-  const QUARTER = Math.PI / 2;
   const moved = () => { if (blobs.some(Boolean)) saveDraft().catch(() => {}); };
   // dragging: `grab` gives what to do with every movement in pixels, or nothing when there is nothing to move. A short tap stays a tap.
   const draggable = (el, grab) => el.addEventListener('pointerdown', e => {
@@ -323,7 +322,6 @@
   let dragged = -1000, zoomT;
   $('#zoom').addEventListener('click', e => { const d = e.target.closest('button')?.dataset.z; if (!d || !canMove()) return;
     if (d === 'm') { const p = pos[aim]; pos[aim] = { ...p, x: 1 - p.x, f: !p.f, r: -(p.r || 0) }; showStill(shots[aim], aim); showCrop(); strip(); moved(); return; } // mirror this picture; the same part of it stays in the frame
-    if (d === 'r') { reframe(aim, { r: (Math.round((pos[aim].r || 0) / QUARTER) + 1) * QUARTER }); moved(); return; } // on to the next quarter turn, clockwise
     if (+d) zoom(aim, Math.round(pos[aim].z * 5 + +d) / 5); else { pos[aim] = { x: .5, y: .5, z: 1, f: pos[aim].f, r: 0 }; showCrop(); if (shots[aim]) strip(); } moved(); });
   $('#view').addEventListener('wheel', e => { if (!canMove()) return; e.preventDefault(); const m = { x: e.clientX, y: e.clientY }; gesture(aim, m, m, Math.exp(-e.deltaY * (e.ctrlKey ? .01 : .0015)), 0); clearTimeout(zoomT); zoomT = setTimeout(moved, 400); }, { passive: false }); // zoom around the pointer
   // The picture follows the fingers. One finger drags it; two fingers drag, zoom and turn it together, around the point between them, so the spot under the fingers stays under the fingers.
