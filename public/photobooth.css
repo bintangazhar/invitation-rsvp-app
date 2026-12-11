@@ -72,6 +72,7 @@ video.mirror{transform:scaleX(-1)}
 .bt-zoom button{min-width:40px;height:36px;padding:0 8px;border:0;background:none;color:#16131C;font:700 17px var(--font-body);cursor:var(--cur-pointer)}.bt-zoom button+button{border-top:2px solid #16131C}.bt-zoom svg{display:block;width:20px;height:20px;margin:auto;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}.bt-zoom button:disabled{color:#9a95a5}.bt-zoom button:focus-visible{outline-offset:-4px}
 /* camera tools over the picture: flip (front / back) and mirror */
 .bt-tools{position:absolute;left:12px;top:12px;z-index:2;display:flex;gap:8px}
+.cam .bt-tools{left:50%;top:auto;bottom:12px;translate:-50% 0} /* scan and start page: flip and mirror at the bottom, in the middle */
 .bt-flip,.bt-mirror{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:36px;min-width:40px;padding:0 8px;border:2px solid #16131C;border-radius:var(--radius-pill);background:#fff;color:#16131C;font:700 15px var(--font-body);white-space:nowrap;cursor:var(--cur-pointer)}.bt-flip[hidden]{display:none}
 
 .bt-flip svg,.bt-mirror svg{display:block;flex:none;width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
