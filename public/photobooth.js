@@ -264,8 +264,9 @@
   const liveRatio = () => live.videoWidth ? live.videoWidth / live.videoHeight : RAW, arOf = i => shots[i] ? shots[i].width / shots[i].height : liveRatio();
   const fitView = i => {
     aim = i; const box = $('#view').parentElement.getBoundingClientRect(), v = $('#view'), ar = canMove() ? arOf(aim) : liveRatio();
-    v.style.width = v.style.height = '100%';
-    const h = v.clientHeight, w = Math.min(box.width, h * ar);
+    let w;
+    if (matchMedia('(orientation:portrait) and (max-width:600px)').matches) w = Math.min(box.width, innerHeight * .72 * ar); // a phone: as wide as the screen, as high as most of it at most
+    else { v.style.width = v.style.height = '100%'; w = Math.min(box.width, v.clientHeight * ar); }
     v.style.width = w + 'px'; v.style.height = w / ar + 'px'; showCrop(); placeZoom();
   };
   // the zoom buttons stand in a column just right of the picture, at its bottom; with no room beside it (a wide picture) they sit over its right edge

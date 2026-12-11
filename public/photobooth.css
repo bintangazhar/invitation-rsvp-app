@@ -205,7 +205,7 @@ video.mirror{transform:scaleX(-1)}
      Up and down on the frame scrolls the page, sideways still moves a picture in its slot. */
   .s-shoot{display:flex;flex-direction:column;gap:20px;overflow-y:auto;overscroll-behavior:contain;padding-bottom:calc(28px + env(safe-area-inset-bottom))}
   .s-shoot>*{flex:none}
-  .s-shoot .bt-live{grid-template-rows:calc((100vw - 32px) / 1.5) auto auto}
+  .s-shoot .bt-live{grid-template-rows:auto auto auto}
   .s-shoot .bt-stage{container-type:inline-size;width:100%}
   .s-shoot .bt-strip{width:min(100%,calc(100dvh * var(--ar,1)))}
   .s-shoot .bt-strip,.s-shoot .bt-strip canvas{touch-action:pan-y}
