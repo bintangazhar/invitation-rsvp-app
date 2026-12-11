@@ -96,11 +96,16 @@ video.mirror{transform:scaleX(-1)}
 .bt-gallery{display:grid;place-items:center;width:48px;height:48px;padding:0;border:2px solid #16131C;border-radius:50%;background:#fff;color:#16131C;cursor:var(--cur-pointer)}
 .bt-gallery svg{display:block;width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .bt-gallery:focus-visible{outline-offset:2px}
-.bt-next{background:var(--color-success);color:var(--color-on-accent)} /* go on: green, like Selesai */
+.bt-next{display:inline-flex;align-items:center;justify-content:center;height:36px;min-width:40px;padding:0 8px;border:2px solid #16131C;border-radius:var(--radius-pill);background:var(--color-success);color:#16131C;cursor:var(--cur-pointer)} /* go on: as small as flip and mirror, green like Selesai */
+.bt-next svg{display:block;width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+/* camera list as a round icon left of the gallery: the native list opens over it. A computer picks from the list, a phone flips front and back */
+.bt-camsel{position:relative;display:inline-flex;align-items:center;justify-content:center;height:36px;min-width:40px;padding:0 8px;border:2px solid #16131C;border-radius:var(--radius-pill);background:#fff;color:#16131C;cursor:var(--cur-pointer)}
+.bt-camsel svg{display:block;width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.bt-camsel select{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:inherit;font-size:16px}
+.bt-camsel:focus-within{outline:2px solid var(--color-accent);outline-offset:2px}
+@media (hover:hover) and (pointer:fine){.bt-view:has(#pick:not([hidden])) .js-flip{display:none}}
+@media not ((hover:hover) and (pointer:fine)){#pick{display:none}}
 /* the camera switcher is one piece with the camera frame, like in preview_kamera.exe: as wide as the picture (set in photobooth.js), right under it */
-.bt-live>#pick{justify-self:center;margin-top:calc(var(--g) * -1);padding:10px 12px;border:2px solid var(--color-line);border-top:0;border-radius:0 0 var(--radius-md) var(--radius-md);background:color-mix(in srgb,var(--color-surface) 92%,transparent)}
-.bt-live>#pick select{height:44px}
-.bt-live:has(#pick:not([hidden])) .bt-view{align-self:end;border-bottom-left-radius:0;border-bottom-right-radius:0}
 .bt-count{position:absolute;inset:3% 0 auto;text-align:center;font-family:var(--font-display);font-weight:900;font-size:min(17cqw,22dvh);line-height:1;color:#fff;-webkit-text-stroke:10px #16131C;paint-order:stroke fill;pointer-events:none}
 .bt-flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}
 .bt-flash.on{animation:btflash .5s ease-out}
@@ -247,7 +252,7 @@ video.mirror{transform:scaleX(-1)}
   .s-scan .bt-steps{margin-top:16px}.s-scan .bt-steps li{padding:9px 0}
   .bt-scan .cam{height:auto;aspect-ratio:1/.9}
   .bt-guest{visibility:hidden}
-  .bt-live:has(.bt-zoom:not([hidden])) .bt-tools>:not(.bt-gallery):not(.bt-shutter){display:none}
+  .bt-live:has(.bt-zoom:not([hidden])) .bt-tools>:not(.bt-gallery):not(.bt-shutter):not(.bt-next){display:none}
 }
 @media (max-width:400px){.bt-bar .btn{padding:0 10px;font-size:15px}.bt-flip,.bt-mirror{font-size:14px}.bt-clock b{font-size:30px}}
 @media (max-width:1100px){.bt-brand .pl-t{display:none}}
