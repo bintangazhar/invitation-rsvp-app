@@ -368,12 +368,12 @@
     const full = shots.every(Boolean);
     $('#strip').style.setProperty('--ar', frame.w / frame.h);
     strip();
-    $$('.bt-slot').forEach((b, i) => { b.disabled = busy || !shots[i]; b.classList.toggle('now', i === (now >= 0 ? now : sel)); });
-    $('#go').hidden = busy ? !answer : full; $('#redo').hidden = !answer && (busy || sel < 0); $('#cancel').disabled = busy && !answer; $('#reframe').hidden = busy || shots.some(Boolean); if (!$('#reframe').hidden && !hinted) { hinted = true; const b = $('#reframe'); setTimeout(() => { b.classList.add('hint'); setTimeout(() => b.classList.remove('hint'), 3500); }, 600); } // the first time, the icon says what it does $('#finish').hidden = busy || !full; $('#gallery').hidden = !REMOTE || busy || !!answer || (full && sel < 0) || (!picking && sel < 0);
-    $('#shutter').hidden = busy || !!answer || $('#go').hidden || (REMOTE && !picking) || !$('#still').hidden; // the shutter is the big button, when the camera is live and a picture can be taken
-    if (REMOTE && picking && !answer && !busy) $('#go').hidden = true; // remote: camera or gallery are the two round buttons on the camera, no bar button
+    $$('.bt-slot').forEach((b, i) => { b.disabled = busy || (!shots[i] && !REMOTE); b.classList.toggle('now', i === (now >= 0 ? now : sel)); });
+    $('#go').hidden = busy ? !answer : full; $('#redo').hidden = REMOTE || (!answer && (busy || sel < 0)); $('#cancel').disabled = busy && !answer; $('#reframe').hidden = busy || shots.some(Boolean); if (!$('#reframe').hidden && !hinted) { hinted = true; const b = $('#reframe'); setTimeout(() => { b.classList.add('tip-on'); setTimeout(() => b.classList.remove('tip-on'), 3500); }, 600); } /* the first time, the icon says what it does */ $('#finish').hidden = busy || !full; $('#gallery').hidden = !REMOTE || busy || !!answer || (full && sel < 0) || (!picking && sel < 0);
+    $('#shutter').hidden = REMOTE ? busy || !!answer || (!picking && sel < 0) : busy || !!answer || $('#go').hidden || !$('#still').hidden; // the shutter is the big button, when the camera is live and a picture can be taken
+    if (REMOTE && (picking || (sel >= 0 && !shots[sel])) && !answer && !busy) $('#go').hidden = true; // remote: camera or gallery are the two round buttons on the camera, no bar button
     $('#go').textContent = answer ? 'Lanjut' : REMOTE ? 'Lanjut' : shots.some(Boolean) ? 'Lanjut foto' : 'Mulai foto'; $('#redo').textContent = REMOTE && !answer ? 'Ulang kamera' : 'Ulang';
-    $('#tip').textContent = answer ? `Foto ${now + 1} dari ${shots.length}. Geser atau zoom kalau belum pas.` : busy ? `Foto ${now + 1} dari ${shots.length}` : sel >= 0 ? (REMOTE ? `Foto ${sel + 1}. Geser, zoom, atau ganti: ulang pakai kamera atau ambil dari galeri.` : `Foto ${sel + 1}. Geser, zoom, atau ulang. Ketuk foto lain di frame untuk mengaturnya.`) : shots.some(Boolean) ? (REMOTE ? (picking ? `Foto ${shots.findIndex(x => !x) + 1}: ambil dengan tombol kamera, atau pilih dari galeri. Ketuk foto di frame untuk mengaturnya.` : 'Ketuk foto di frame untuk mengaturnya, atau lanjut.') : 'Ketuk foto di frame untuk mengaturnya, atau lanjut.') : REMOTE ? `${shots.length} foto. Ketuk Lanjut, lalu ambil dengan kamera (hitungan 3 detik tiap foto) atau pilih dari galeri HP-mu.` : `${shots.length} foto, hitungan 3 detik tiap foto. Lihat ke kamera.`;
+    $('#tip').textContent = answer ? `Foto ${now + 1} dari ${shots.length}. Geser atau zoom kalau belum pas.` : busy ? `Foto ${now + 1} dari ${shots.length}` : sel >= 0 ? (REMOTE ? (shots[sel] ? `Foto ${sel + 1}. Geser, cubit untuk zoom atau putar. Mau ganti? Tombol kamera atau galeri.` : `Foto ${sel + 1}: ambil dengan tombol kamera, atau pilih dari galeri.`) : `Foto ${sel + 1}. Geser, zoom, atau ulang. Ketuk foto lain di frame untuk mengaturnya.`) : shots.some(Boolean) ? (REMOTE ? (picking ? `Foto ${shots.findIndex(x => !x) + 1}: ambil dengan tombol kamera, atau pilih dari galeri. Ketuk kotak lain di frame untuk memilih.` : 'Ketuk kotak di frame untuk mengatur atau mengganti fotonya, atau Lanjut.') : 'Ketuk foto di frame untuk mengaturnya, atau lanjut.') : REMOTE ? `${shots.length} foto. Ambil dengan tombol kamera (hitungan 3 detik), atau pilih dari galeri HP-mu.` : `${shots.length} foto, hitungan 3 detik tiap foto. Lihat ke kamera.`;
     fitView(now >= 0 ? now : sel >= 0 ? sel : shots.findIndex(s => !s)); // last: the bar under the picture has its final height only now
   };
   async function toShoot(f, left, draft) {
@@ -439,7 +439,7 @@
     busy = true; let redoing = -1;
     try {
       for (const i of list) {
-        let ok, again; do { ok = await snap(i); again = ok && await ask(i); if (again && REMOTE) { redoing = i; break; } } while (again);
+        let ok, again; do { ok = await snap(i); if (ok && REMOTE) { redoing = i; break; } again = ok && await ask(i); } while (again); // remote: no keep-or-again question, the picture opens to be set right, and the shutter takes it again
         if (!ok || timeUp || quit || REMOTE) break; // remote: after every picture the guest chooses camera or gallery for the next one, nothing starts by itself
       }
     } finally { busy = false; answer = null; $('#count').textContent = ''; $('#still').hidden = true; }
@@ -470,9 +470,9 @@
     if (last !== undefined && (sel >= 0 || shots.every(Boolean))) choose(last); else paint(-1);
   });
   $('#go').addEventListener('click', () => { if (answer) answer(false); else if (REMOTE && !busy && !picking) { picking = true; sel = -1; $('#still').hidden = true; paint(-1); } else shoot(shots.map((s, i) => s ? -1 : i).filter(i => i >= 0)); });
-  $('#shutter').addEventListener('click', () => $('#go').click());
+  $('#shutter').addEventListener('click', () => { if (!REMOTE) return $('#go').click(); if (busy || timeUp) return; const i = sel >= 0 ? sel : shots.findIndex(s => !s); if (i >= 0) shoot([i]); });
   $('#redo').addEventListener('click', () => { if (answer) answer(true); else if (sel >= 0) shoot([sel]); });
-  $('#strip').addEventListener('click', e => { const b = e.target.closest('.bt-slot'); if (!b || b.disabled || performance.now() - dragged < 300) return; if (e.target.closest('span')) shoot([+b.dataset.i]); else choose(+b.dataset.i); });
+  $('#strip').addEventListener('click', e => { const b = e.target.closest('.bt-slot'); if (!b || b.disabled || performance.now() - dragged < 300) return; const i = +b.dataset.i; if (e.target.closest('span') && !REMOTE) shoot([i]); else if (shots[i]) choose(i); else if (REMOTE && !busy) { sel = i; picking = false; $('#still').hidden = true; paint(-1); } }); // remote: an empty box is picked to fill it, with the shutter or the gallery
 
   /* 4 · put it together, hand it to the upload queue */
   // out of time with slots left: the pictures there are fill them

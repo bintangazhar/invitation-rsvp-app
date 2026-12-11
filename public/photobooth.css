@@ -40,9 +40,12 @@ video.mirror{transform:scaleX(-1)}
 @media (max-width:700px),(max-height:500px){.bt-full{top:auto;bottom:0}.bt-full.bt-reframe{top:auto;bottom:48px}}
 @media (max-width:700px) and (orientation:portrait){.s-shoot .bt-full{top:0;bottom:auto}.s-shoot .bt-full.bt-reframe{top:48px}} /* the frame of the shoot screen is long on a phone: its buttons at its top, in sight */
 /* change frame: under the full view button; on the first visit it says what it is, for a moment, in a bubble over the frame */
-.bt-reframe::after{content:attr(data-tip);position:absolute;right:calc(100% + 10px);top:50%;translate:0 -50%;padding:7px 12px;border:2px solid #16131C;border-radius:var(--radius-pill);background:#fff;color:#16131C;font:700 14px var(--font-body);white-space:nowrap;box-shadow:0 6px 16px rgba(7,6,11,.35);opacity:0;scale:.9;pointer-events:none;transition:opacity .25s,scale .25s}
-.bt-reframe.hint::after{opacity:1;scale:1}
-@media (hover:hover){.bt-reframe:hover::after,.bt-reframe:focus-visible::after{opacity:1;scale:1}}
+.bt-reframe::after{content:attr(data-tip);position:absolute;right:calc(100% + 12px);top:50%;translate:0 -50%;padding:8px 14px;border:2px solid #16131C;border-radius:var(--radius-pill);background:#FFE14D;color:#16131C;font:800 15px var(--font-body);white-space:nowrap;box-shadow:4px 4px 0 #16131C,0 0 0 4px rgba(255,225,77,.35);opacity:0;scale:.85;pointer-events:none;transition:opacity .25s,scale .25s}
+.bt-reframe::before{content:"";position:absolute;right:calc(100% + 4px);top:50%;width:10px;height:10px;border:2px solid #16131C;border-width:2px 2px 0 0;background:#FFE14D;translate:0 -50%;rotate:45deg;z-index:1;opacity:0;transition:opacity .25s;pointer-events:none}
+.bt-reframe.tip-on::after{opacity:1;scale:1;animation:tippop 1.2s ease-in-out .3s 2}.bt-reframe.tip-on::before{opacity:1}
+@keyframes tippop{50%{scale:1.08}}
+@media (prefers-reduced-motion:reduce){.bt-reframe.tip-on::after{animation:none}}
+@media (hover:hover){.bt-reframe:hover::after,.bt-reframe:focus-visible::after,.bt-reframe:hover::before,.bt-reframe:focus-visible::before{opacity:1;scale:1}}
 .bt-big{width:100vw;max-width:none;height:100dvh;max-height:none;margin:0;padding:max(12px,env(safe-area-inset-top)) 12px max(12px,env(safe-area-inset-bottom));border:0;background:rgba(7,6,11,.94);color:#fff}
 .bt-big[open]{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px}
 .bt-big::backdrop{background:rgba(7,6,11,.6)}
@@ -114,6 +117,7 @@ video.mirror{transform:scaleX(-1)}
 .bt-slot{position:absolute;display:grid;place-items:end center;padding:0 0 4%;border:0;background:none;cursor:var(--cur-pointer)}
 .bt-slot span{padding:5px 12px;border:2px solid #16131C;border-radius:var(--radius-pill);background:#fff;color:#16131C;font-weight:700;font-size:15px}
 .bt-slot[disabled]{pointer-events:none}.bt-slot[disabled] span{visibility:hidden}
+.remote .bt-slot span{display:none}
 .bt-slot.now{outline:5px solid var(--color-accent);outline-offset:-1px}
 .bt-pick{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;font-weight:600}
 .bt-pick select{flex:1 1 220px;min-width:0;max-width:100%;height:48px;padding:0 12px;border:2px solid var(--color-line);border-radius:var(--radius-sm);background:var(--color-surface);color:var(--color-ink);font:inherit}
@@ -242,7 +246,7 @@ video.mirror{transform:scaleX(-1)}
   .s-scan .bt-steps{margin-top:16px}.s-scan .bt-steps li{padding:9px 0}
   .bt-scan .cam{height:auto;aspect-ratio:1/.9}
   .bt-guest{visibility:hidden}
-  .bt-live:has(.bt-zoom:not([hidden])) .bt-tools>:not(.bt-gallery){display:none}
+  .bt-live:has(.bt-zoom:not([hidden])) .bt-tools>:not(.bt-gallery):not(.bt-shutter){display:none}
 }
 @media (max-width:400px){.bt-bar .btn{padding:0 10px;font-size:15px}.bt-flip,.bt-mirror{font-size:14px}.bt-clock b{font-size:30px}}
 @media (max-width:1100px){.bt-brand .pl-t{display:none}}
