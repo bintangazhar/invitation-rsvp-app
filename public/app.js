@@ -764,7 +764,7 @@
     $('#rm-count').textContent = waiting ? `${waiting} menunggu` : `${tickets.length} sesi`;
     $('#rm-list').innerHTML = tickets.length ? tickets.map(t => {
       const s = t.session, what = t.ok < 0 ? 'foto dihapus' : !s ? 'sesi belum dipakai' : s.phase !== 'over' ? 'sedang foto' : s.files.length ? `${s.files.length} file` : 'belum ada foto';
-      return `<li class="arow"><span class="gr-av">${esc(t.no)}</span><span class="arow-i"><div class="arow-n">${esc(t.name)}</div><div class="arow-m">No. ${esc(t.no)}${t.phone ? ' · ' + esc(t.phone) : ''} · ${new Date(t.at).toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta' })} · ${what}${t.review && t.ok === 0 ? ' · bukti perlu dicek' : ''}</div>${t.ok !== 1 ? `<span class="arow-s">${RM_STATE[t.ok]}</span>` : ''}<div>${t.paykita ? `<span class="arow-m">Lunas lewat PayKita · ${esc(t.paykita)}</span>` : `<button type="button" class="arow-p" data-key="${esc(t.key)}" aria-label="Lihat bukti bayar ${esc(t.name)}">${t.ok === 0 ? 'Cek bukti bayar' : 'Lihat bukti bayar'}</button>`}${s?.files.length ? `<a class="arow-p" href="/galeri#${esc(s.id)}" target="_blank" rel="noopener" style="color:inherit">Lihat foto</a>` : ''}</div></span></li>`;
+      return `<li class="arow"><span class="gr-av">${esc(t.no)}</span><span class="arow-i"><div class="arow-n">${esc(t.name)}</div><div class="arow-m">No. ${esc(t.no)}${t.phone ? ' · ' + esc(t.phone) : ''} · ${new Date(t.at).toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta' })} · ${what}${t.review && t.ok === 0 ? ' · bukti perlu dicek' : ''}</div>${t.ok !== 1 ? `<span class="arow-s">${RM_STATE[t.ok]}</span>` : ''}<div>${t.paykita ? `<span class="arow-m">Lunas lewat PayKita · ${esc(t.paykita)}</span>` : t.voucher ? `<span class="arow-m">Voucher · ${esc(t.voucher)}</span>` : `<button type="button" class="arow-p" data-key="${esc(t.key)}" aria-label="Lihat bukti bayar ${esc(t.name)}">${t.ok === 0 ? 'Cek bukti bayar' : 'Lihat bukti bayar'}</button>`}${s?.files.length ? `<a class="arow-p" href="/galeri#${esc(s.id)}" target="_blank" rel="noopener" style="color:inherit">Lihat foto</a>` : ''}<button type="button" class="arow-p" data-del="${esc(t.key)}" data-name="${esc(t.name)} · ${esc(t.no)}" aria-label="Hapus tiket ${esc(t.name)}">Hapus</button></div></span></li>`;
     }).join('') : '<li class="mg-empty">Belum ada yang beli sesi.</li>';
   };
   $('#rm-link').textContent = location.host + '/remote';
@@ -1014,8 +1014,15 @@
       pbGuest = { ...b.dataset }; $('#pb-no').hidden = false; pbUrl = URL.createObjectURL(file); pbImg.src = pbUrl; pbImg.hidden = false; $('#pb-note').textContent = 'Bukti bayar';
     } catch (x) { $('#pb-note').textContent = x.message || 'Gagal memuat bukti bayar'; }
   });
+  $('#rm-list').addEventListener('click', async e => { // delete a ticket for good (test sessions): its photos, its session and the ticket itself
+    const d = e.target.closest('button[data-del]'); if (!d) return;
+    if (!confirm(`Hapus tiket ${d.dataset.name} beserta fotonya? Ini tidak bisa dibatalkan.`)) return;
+    d.disabled = true;
+    try { tickets = (await api('/api/booth/remote', 'DELETE', { key: d.dataset.del })).tickets; rmList(); toast('Tiket dihapus'); }
+    catch (x) { d.disabled = false; toast(x.message || 'Gagal, coba lagi'); }
+  });
   $('#rm-list').addEventListener('click', async e => {
-    const b = e.target.closest('button.arow-p'), t = b && tickets.find(x => x.key === b.dataset.key); if (!t) return;
+    const b = e.target.closest('button.arow-p:not([data-del])'), t = b && tickets.find(x => x.key === b.dataset.key); if (!t) return;
     pbClear(); $('#pb-name').textContent = `${t.name} · ${t.no}`; $('#pb-note').textContent = 'Memuat bukti bayar…'; pb.showModal();
     try {
       const file = await proofFile(t); if (!pb.open || $('#pb-name').textContent !== `${t.name} · ${t.no}`) return;

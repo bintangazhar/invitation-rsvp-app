@@ -110,7 +110,7 @@ export class PhotoBooth extends DurableObject {
   hasHash(hash) { return this.sql.exec('SELECT 1 FROM remote WHERE hash = ?', hash).toArray().length > 0; }
   buy(name, proof, hash, review, ok = 0, phone = '') {
     if (this.hasHash(hash)) return null;
-    const key = crypto.randomUUID(), n = this.sql.exec('SELECT COUNT(*) AS n FROM remote').one().n + 1, no = 'R' + String(n).padStart(2, '0');
+    const key = crypto.randomUUID(), n = this.sql.exec("SELECT COALESCE(MAX(CAST(SUBSTR(no, 2) AS INTEGER)), 0) AS n FROM remote").one().n + 1, no = 'R' + String(n).padStart(2, '0');
     this.sql.exec('INSERT INTO remote (key, no, name, proof, hash, review, ok, at, phone) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', key, no, name, proof, hash, review ? 1 : 0, ok, Date.now(), phone);
     return { key, no, name };
   }
@@ -134,7 +134,7 @@ export class PhotoBooth extends DurableObject {
     return this.state(this.sql.exec('SELECT * FROM sessions WHERE pass = ?', pass).one());
   }
   tickets() {
-    return this.sql.exec('SELECT * FROM remote ORDER BY at DESC').toArray().map(({ hash, ...t }) => { const s = this.lastOf(t.key); return { ...t, review: !!t.review, paykita: hash.startsWith('paykita:') ? hash.slice(8) : null, session: s && { ...this.state(s), ...forGuest(s) } }; });
+    return this.sql.exec('SELECT * FROM remote ORDER BY at DESC').toArray().map(({ hash, ...t }) => { const s = this.lastOf(t.key); return { ...t, review: !!t.review, paykita: hash.startsWith('paykita:') ? hash.slice(8) : null, voucher: hash.startsWith('voucher:') ? hash.split(':')[2] : null, session: s && { ...this.state(s), ...forGuest(s) } }; });
   }
   addOrder(id, name, amount, phone = '') { this.sql.exec('INSERT OR IGNORE INTO orders (id, name, amount, at, phone) VALUES (?, ?, ?, ?, ?)', id, name, amount, Date.now(), phone); }
   order(id) { return this.sql.exec('SELECT * FROM orders WHERE id = ?', id).toArray()[0] ?? null; }
@@ -144,6 +144,13 @@ export class PhotoBooth extends DurableObject {
     if (!o) return null;
     if (!o.key) { const t = this.buy(o.name, '', 'paykita:' + id, false, 1, o.phone); this.sql.exec('UPDATE orders SET key = ? WHERE id = ?', t.key, id); return t; }
     const t = this.ticket(o.key); return { key: t.key, no: t.no, name: t.name };
+  }
+  // removes a ticket for good: its sessions, its PayKita order, the ticket itself → { ids of its sessions, proof }, whose pictures and receipt the caller deletes
+  drop(key) {
+    const t = this.ticket(key); if (!t) return null;
+    const ids = this.sql.exec('SELECT id FROM sessions WHERE ticket = ?', key).toArray().map(s => s.id);
+    this.sql.exec('DELETE FROM sessions WHERE ticket = ?', key); this.sql.exec('DELETE FROM orders WHERE key = ?', key); this.sql.exec('DELETE FROM remote WHERE key = ?', key);
+    return { ids, proof: t.proof };
   }
   // → the ids of the ticket's sessions, whose pictures go when it is rejected
   judge(key, ok) {
@@ -358,6 +365,11 @@ export async function boothRoute(request, env, ctx, url) {
       const ids = await booth(ctx).judge(b.key, b.ok);
       if (!ids) return json({ error: 'Tiket tidak ditemukan' }, 404);
       if (!b.ok && ids.length) await env.PHOTOS.delete(ids.flatMap(id => FILES.map(f => `${id}/${f}`)));
+    } else if (request.method === 'DELETE') { // a ticket and everything of it, for test sessions
+      const b = await readBody(request), gone = UUID.test(String(b.key)) && await booth(ctx).drop(b.key);
+      if (!gone) return json({ error: 'Tiket tidak ditemukan' }, 404);
+      if (gone.ids.length) await env.PHOTOS.delete(gone.ids.flatMap(id => FILES.map(f => `${id}/${f}`)));
+      await dropProof(env.RSVP, { proof: gone.proof });
     } else if (request.method !== 'GET') return json({ error: 'Metode tidak didukung' }, 405);
     return json({ tickets: await booth(ctx).tickets() });
   }
