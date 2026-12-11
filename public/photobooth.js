@@ -435,7 +435,7 @@
     });
     return strip;
   };
-  /* Encode clips at normal speed to keep the live version quick; 20 fps keeps the frames smooth while reducing work on mobile devices. */
+  /* The live video is written frame by frame at 30 fps while the clips play; how fast they play is chosen per render (see renderLive). */
   let slowOk = !!window.VideoEncoder, stalls = 0;
   const slowConfig = async (width, height, framerate) => {
     if (!slowOk) return null;
