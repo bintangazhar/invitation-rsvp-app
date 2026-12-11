@@ -505,6 +505,15 @@
     return null;
   };
   // rate: how fast the clips play meanwhile; 0 = nothing plays, go as fast as the machine can
+  // how far the live version is, shown under the result while the guest waits: a bar and about how many seconds are left
+  let prog = null;
+  const showProg = () => {
+    const el = $('#prog'), on = !!prog && prog.name === 'live' && screen === 'done' && ses?.id === prog.id; el.hidden = !on; if (!on) return;
+    const p = Math.max(0, Math.min(1, prog.p)), took = (performance.now() - prog.t0) / 1000, left = p > .08 ? Math.max(1, Math.round(took * (1 - p) / p)) : 0;
+    el.style.setProperty('--p', Math.round(p * 100) + '%'); el.querySelector('i').style.width = Math.max(3, p * 100) + '%';
+    el.querySelector('.bt-prog-t').textContent = `Versi live ${Math.round(p * 100)}%` + (p >= 1 ? ' · hampir selesai' : left ? ` · ±${left} detik lagi` : ' · menyiapkan…');
+  };
+  const onProg = p => { if (!prog) return; prog.p = p; if (performance.now() - (prog.shown || 0) > 200 || p >= 1) { prog.shown = performance.now(); showProg(); } };
   const encodeSlow = async (cv, paintAt, config, ms, rate, keyEvery) => {
     const { Muxer, ArrayBufferTarget } = Mp4Muxer, target = new ArrayBufferTarget(), mux = new Muxer({ target, video: { codec: 'avc', width: config.width, height: config.height }, fastStart: 'in-memory' });
     let bad = null, last = performance.now(); const enc = new VideoEncoder({ output: (chunk, meta) => { last = performance.now(); mux.addVideoChunk(chunk, meta); }, error: e => { bad = e; } });
@@ -524,6 +533,7 @@
         if (enc.encodeQueueSize > 3 && performance.now() - last > 4000) bad = new Error('encoder stuck');
         if (bad) throw bad;
         i = Math.max(next, Math.floor((performance.now() - t0) * rate * FPS / 1000)); // too slow even so: skip, the clips do not wait
+        onProg(.05 + .93 * Math.min(1, i / total));
       }
       await Promise.race([enc.flush(), wait(Math.max(1, deadline - performance.now())).then(() => { throw new Error('encoder time limit'); })]); if (bad) throw bad; mux.finalize();
       return new Blob([target.buffer], { type: 'video/mp4' });
@@ -577,7 +587,7 @@
       if (config) vids.forEach(v => { v.playbackRate = RATE; });
       await Promise.all(vids.map(v => v.play()));
       if (config) return await encodeSlow(cv, paintAt, config, LIVE_MS, RATE, fps * 2);
-      const t0 = performance.now(), stop = record(cv, () => paintAt((performance.now() - t0) / 1000), 7_000_000);
+      const t0 = performance.now(), stop = record(cv, () => { paintAt((performance.now() - t0) / 1000); onProg(.05 + .93 * Math.min(1, (performance.now() - t0) / LIVE_MS)); }, 7_000_000);
       await wait(LIVE_MS);
       return await stop();
     } finally { vids.forEach(v => { v.pause(); v.removeAttribute('src'); }); urls.forEach(u => URL.revokeObjectURL(u)); pen.remove(); }
@@ -594,16 +604,17 @@
         // Render the live video first so its wait does not include the slideshow render time.
         const name = !job.liveDone && job.clips.some(Boolean) ? 'live' : !job.slidesDone && !job.slides && job.shots.some(Boolean) ? 'slide' : '';
         if (!name) { await tx(['lives'], 'readwrite', t => t.objectStore('lives').delete(job.id)); continue; }
-        let blob = null; wentAway = false;
+        let blob = null; wentAway = false; prog = { name, id: job.id, t0: performance.now(), p: 0 }; showProg();
         try { if (name === 'slide') blob = await renderSlides(job); else blob = await renderLive(job); } catch (e) { if (wentAway) continue; console.error(e); if (name === 'slide' && failed.get(job.id) === 1) { failed.delete(job.id); await tx(['lives'], 'readwrite', t => { t.objectStore('lives').put({ ...job, slidesDone: true }); }); continue; }
           failed.set(job.id, (failed.get(job.id) || 0) + 1); await wait(1000); continue; }
+        prog = null; showProg();
         if (wentAway) continue; // another tab was in front (the QR was clicked): the browser stopped drawing, so make it again
         failed.delete(job.id);
         await tx(['queue', 'lives'], 'readwrite', t => { if (blob) t.objectStore('queue').add({ sid: job.id, no: job.no, name: job.name, file: `${name}.${blob.type.split('/')[1]}`, blob }); t.objectStore('lives').put({ ...job, [name === 'live' ? 'liveDone' : 'slidesDone']: true }); });
         if (blob && name === 'live' && screen === 'done' && ses?.id === job.id) { const v = $('#result-live'); URL.revokeObjectURL(v.src); v.src = URL.createObjectURL(blob); v.style.setProperty('--ar', frame.w / frame.h); v.hidden = false; $('#result').hidden = true; v.play().catch(() => {}); }
         pump();
       }
-    } catch (e) { console.error(e); } finally { making = false; }
+    } catch (e) { console.error(e); } finally { making = false; prog = null; showProg(); }
   }
   // sessions this device never finished (browser closed halfway): their pictures are still uploaded once the time is over
   const sweep = async () => {
@@ -902,6 +913,7 @@
     const link = $('#open-mine').href; let ok = false;
     try { await navigator.clipboard.writeText(link); ok = true; } catch { try { const i = document.createElement('input'); i.value = link; document.body.append(i); i.select(); ok = document.execCommand('copy'); i.remove(); } catch {} }
     toast(ok ? 'Tautan fotomu disalin' : link);
+    if (ok) { const b = $('#copy-mine'); b.classList.add('ok'); clearTimeout(b.okT); b.okT = setTimeout(() => b.classList.toggle('ok', false), 1600); } // a tick for a moment
   });
   $('#dl-mine').addEventListener('click', async () => {
     if (!resultBlob) return;

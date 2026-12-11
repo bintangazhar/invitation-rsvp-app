@@ -294,3 +294,21 @@ video.mirror{transform:scaleX(-1)}
 .bt-zoom button[aria-pressed="true"]{background:#D8F8B0}
 /* the picture number in the tip: pixel letters on a pink chip */
 .tip-n{display:inline-block;margin-right:2px;padding:3px 8px 2px;border:2px solid #16131C;border-radius:6px;background:var(--color-accent);color:#16131C;font-family:var(--font-pixel);font-weight:400;font-size:.8em;letter-spacing:.04em;line-height:1.2;white-space:nowrap;box-shadow:2px 2px 0 #16131C;vertical-align:.08em}
+/* done: open the gallery, and beside it a round button that copies the link; both icons move a little */
+.bt-mine-row{display:flex;align-items:center;gap:10px}.bt-mine-row #open-mine{flex:1;gap:10px}body:not(.remote) .bt-mine-row{display:none}.remote .bt-copy.js-remote{display:grid}
+.ic-gal{width:24px;height:24px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;overflow:visible}
+.ic-gal-f{fill:var(--color-accent-soft)}.ic-gal-b{animation:galback 2.4s ease-in-out infinite}.ic-gal-f,.ic-gal-m,.ic-gal-s{animation:galfront 2.4s ease-in-out infinite}
+@keyframes galback{50%{translate:2px -2px}}@keyframes galfront{50%{translate:-1px 1px}}
+.bt-copy{position:relative;display:grid;place-items:center;flex:none;width:56px;height:56px;padding:0;border:2px solid var(--color-line);border-radius:50%;background:var(--color-surface);color:var(--color-ink);box-shadow:3px 3px 0 var(--color-shadow);cursor:var(--cur-pointer)}
+.bt-copy svg{grid-area:1/1;width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;transition:opacity .2s,scale .2s}
+.ic-link-a{animation:linka 2.4s ease-in-out infinite}.ic-link-b{animation:linkb 2.4s ease-in-out infinite}
+@keyframes linka{40%,60%{translate:1.5px -1.5px}}@keyframes linkb{40%,60%{translate:-1.5px 1.5px}}
+.bt-copy .ic-ok{opacity:0;scale:.6;stroke:var(--color-success)}.bt-copy.ok .ic-ok{opacity:1;scale:1}.bt-copy.ok .ic-link{opacity:0;scale:.6}
+.bt-copy:active{translate:2px 2px;box-shadow:1px 1px 0 var(--color-shadow)}
+/* the live version being made: how far, and about how long still */
+.bt-prog{display:grid;gap:6px;max-width:34ch}
+.bt-prog-bar{height:14px;border:2px solid var(--color-line);border-radius:var(--radius-pill);background:var(--color-surface);overflow:hidden}
+.bt-prog-bar i{display:block;height:100%;width:var(--p,0%);background:repeating-linear-gradient(-45deg,var(--color-accent) 0 8px,color-mix(in srgb,var(--color-accent) 70%,#fff) 8px 16px);background-size:22.6px 100%;animation:progrun .8s linear infinite;transition:width .3s}
+@keyframes progrun{to{background-position:22.6px 0}}
+.bt-prog-t{font-family:var(--font-pixel);font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:var(--color-ink-soft)}
+@media (prefers-reduced-motion:reduce){.ic-gal *,.ic-link *,.bt-prog-bar i{animation:none}}
