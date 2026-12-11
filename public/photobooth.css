@@ -84,6 +84,12 @@ video.mirror{transform:scaleX(-1)}
 .bt-bar p{flex:1;font-size:19px;font-weight:600;line-height:1.35;min-width:0}
 @media (max-width:1100px) and (orientation:landscape){.bt-bar{flex-wrap:wrap}.bt-bar p{flex:1 1 100%}}
 .bt-bar .btn{width:auto;min-width:210px;padding:0 28px;white-space:nowrap}
+/* Selesai: green instead of the white of the other small buttons, with two small stars on its edge that twinkle */
+#finish{position:relative;background:var(--color-success);color:var(--color-on-accent)}
+#finish::before,#finish::after{content:"";position:absolute;pointer-events:none;clip-path:polygon(50% 0,61% 39%,100% 50%,61% 61%,50% 100%,39% 61%,0 50%,39% 39%);animation:twinkle 2.6s ease-in-out infinite}
+#finish::before{top:-14px;right:20px;width:28px;height:28px;background:#FFC93C}
+#finish::after{bottom:-11px;left:24px;width:20px;height:20px;background:var(--color-accent);animation-delay:-1.3s}
+@media (prefers-reduced-motion:reduce){#finish::before,#finish::after{animation:none}}
 .bt-slot{position:absolute;display:grid;place-items:end center;padding:0 0 4%;border:0;background:none;cursor:var(--cur-pointer)}
 .bt-slot span{padding:5px 12px;border:2px solid #16131C;border-radius:var(--radius-pill);background:#fff;color:#16131C;font-weight:700;font-size:15px}
 .bt-slot[disabled]{pointer-events:none}.bt-slot[disabled] span{visibility:hidden}
