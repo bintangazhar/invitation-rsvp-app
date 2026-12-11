@@ -38,7 +38,8 @@ video.mirror{transform:scaleX(-1)}
 .bt-stage:has(.bt-full){padding-right:48px}
 .bt-full.bt-reframe{top:48px}.bt-full[hidden]{display:none}
 @media (max-width:700px),(max-height:500px){.bt-full{top:auto;bottom:0}.bt-full.bt-reframe{top:auto;bottom:48px}}
-@media (max-width:700px) and (orientation:portrait){.s-shoot .bt-full{top:0;bottom:auto}.s-shoot .bt-full.bt-reframe{top:48px}} /* the frame of the shoot screen is long on a phone: its buttons at its top, in sight */
+@media (max-width:700px) and (orientation:portrait){.s-shoot .bt-full{top:0;bottom:auto}.s-shoot .bt-full.bt-reframe{top:48px;height:auto;display:flex;flex-direction:column;align-items:center;gap:6px;padding:9px 0 10px;border-radius:20px}.s-shoot .bt-reframe-t{display:block;writing-mode:vertical-rl;font:700 13px/1 var(--font-body);letter-spacing:.02em;white-space:nowrap}}
+.bt-reframe-t{display:none} /* the frame of the shoot screen is long on a phone: its buttons at its top, in sight */
 /* change frame: under the full view button; on the first visit it says what it is, for a moment, in a bubble over the frame */
 .bt-reframe::after{content:attr(data-tip);position:absolute;right:calc(100% + 12px);top:50%;translate:0 -50%;padding:8px 14px;border:2px solid #16131C;border-radius:var(--radius-pill);background:#FFE14D;color:#16131C;font:800 15px var(--font-body);white-space:nowrap;box-shadow:4px 4px 0 #16131C,0 0 0 4px rgba(255,225,77,.35);opacity:0;scale:.85;pointer-events:none;transition:opacity .25s,scale .25s}
 .bt-reframe::before{content:"";position:absolute;right:calc(100% + 4px);top:50%;width:10px;height:10px;border:2px solid #16131C;border-width:2px 2px 0 0;background:#FFE14D;translate:0 -50%;rotate:45deg;z-index:1;opacity:0;transition:opacity .25s;pointer-events:none}
