@@ -220,7 +220,7 @@ video.mirror{transform:scaleX(-1)}
   .s-shoot .bt-strip{width:min(100%,calc(100dvh * var(--ar,1)))}
   .s-shoot .bt-strip,.s-shoot .bt-strip canvas{touch-action:pan-y}
   .bt-live{--g:10px}
-  .bt-bar{min-height:0;gap:10px}.bt-bar p{font-size:16px}.bt-bar .btn{min-width:0;height:52px;padding:0 16px;font-size:16px}
+  .bt-bar{min-height:0;gap:10px}.bt-bar p{font-size:16px;order:1} /* on a phone the tip is under the buttons, above the frame */.bt-bar .btn{min-width:0;height:52px;padding:0 16px;font-size:16px}
   .bt-frames,.bt-frames.many,.bt-frames.many.most{grid-auto-flow:column;grid-template-columns:none;grid-auto-columns:84px;overflow-x:auto;overflow-y:hidden;flex:none}
   .bt-side{justify-content:flex-start;gap:14px}
   .s-frame h1,.s-done h1{font-size:24px}
