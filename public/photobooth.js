@@ -271,7 +271,9 @@
   };
   // the zoom buttons stand in a column just right of the picture, at its bottom; with no room beside it (a wide picture) they sit over its right edge
   const placeZoom = () => {
-    const z = $('#zoom'), v = $('#view'), room = (v.parentElement.clientWidth - v.offsetWidth) / 2, ZW = 48, ZH = z.offsetHeight || 150, beside = room >= ZW + 10, edge = beside ? 0 : 10;
+    const z = $('#zoom'), v = $('#view');
+    if (matchMedia('(orientation:portrait) and (max-width:600px)').matches) { z.style.left = v.offsetLeft + v.offsetWidth - (z.offsetWidth || 34) - 8 + 'px'; z.style.top = v.offsetTop + 8 + 'px'; return; } // a phone: small, at the top right of the picture, clear of the buttons at its bottom
+    const room = (v.parentElement.clientWidth - v.offsetWidth) / 2, ZW = 48, ZH = z.offsetHeight || 150, beside = room >= ZW + 10, edge = beside ? 0 : 10;
     z.style.left = (beside ? v.offsetLeft + v.offsetWidth + 10 : v.offsetLeft + v.offsetWidth - ZW - edge) + 'px';
     z.style.top = Math.max(v.offsetTop, v.offsetTop + v.offsetHeight - ZH - edge) + 'px'; // at the bottom right, where a thumb reaches
   };
