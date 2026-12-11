@@ -902,10 +902,13 @@
   // `pos` { x, y, z } says which part: 0 = left or top, 1 = right or bottom; z = zoom, 1 and up.
   const RAW = 3 / 2, MID = { x: .5, y: .5, z: 1 };
   const window32 = (s, z = 1) => { const r = s.w / s.h / RAW; return r < 1 ? { w: r / z, h: 1 / z } : { w: 1 / z, h: 1 / r / z }; };
-  const photo = (c, img, s, { x, y, z }) => {
+  // f: the picture is mirrored. x is where the window sits as it is shown, so a mirrored picture reads it from the other side
+  const photo = (c, img, s, { x, y, z, f }) => {
     const iw = img.videoWidth || img.naturalWidth || img.width, ih = img.videoHeight || img.naturalHeight || img.height; if (!iw || !ih) return;
     const W = Math.min(iw, ih * RAW), H = W / RAW, v = window32(s, z);
+    if (f) { c.save(); c.translate(2 * s.x + s.w, 0); c.scale(-1, 1); x = 1 - x; }
     c.drawImage(img, (iw - W) / 2 + W * (1 - v.w) * x, (ih - H) / 2 + H * (1 - v.h) * y, W * v.w, H * v.h, s.x, s.y, s.w, s.h);
+    if (f) c.restore();
   };
   // photos: canvas, image, video or null per slot. `mirror` flips a live video, so the preview behaves like a mirror.
   let layers = []; // the last few { f, key, base, over }: the drawing itself only changes with the guest and the size

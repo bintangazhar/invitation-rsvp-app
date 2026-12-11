@@ -272,17 +272,17 @@
     const el = $('#crop'), s = frame.slots[aim]; el.hidden = !s; $('#zoom').hidden = !canMove(); if (!s) return;
     const p = canMove() ? pos[aim] : { x: .5, y: .5, z: 1 }, v = window32(s, p.z); el.classList.toggle('guide', !canMove()); el.tabIndex = canMove() ? 0 : -1;
     Object.assign(el.style, { left: (1 - v.w) * p.x * 100 + '%', top: (1 - v.h) * p.y * 100 + '%', width: v.w * 100 + '%', height: v.h * 100 + '%' }); el.classList.toggle('full', v.w > .99 && v.h > .99);
-    $('#zoom [data-z="-1"]').disabled = p.z <= 1; $('#zoom [data-z="1"]').disabled = p.z >= ZMAX; $('#zoom [data-z="0"]').disabled = p.z === 1 && p.x === .5 && p.y === .5;
+    $('#zoom [data-z="-1"]').disabled = p.z <= 1; $('#zoom [data-z="1"]').disabled = p.z >= ZMAX; $('#zoom [data-z="0"]').disabled = p.z === 1 && p.x === .5 && p.y === .5; $('#zoom [data-z="m"]').setAttribute('aria-pressed', !!p.f);
   };
   const ZMAX = 3;
   const strip = () => draw($('#c-strip'), frame, ses, shots, { width: Math.min(frame.w, 700), pos });
   const move = (i, dx, dy) => { // dx, dy: how far the window goes, in parts of the picture
     const { z } = pos[i], v = window32(frame.slots[i], z), to = (p, d, size) => size > .99 ? p : Math.max(0, Math.min(1, p + d / (1 - size)));
-    pos[i] = { x: to(pos[i].x, dx, v.w), y: to(pos[i].y, dy, v.h), z }; showCrop(); if (shots[i]) strip();
+    pos[i] = { x: to(pos[i].x, dx, v.w), y: to(pos[i].y, dy, v.h), z, f: pos[i].f }; showCrop(); if (shots[i]) strip();
   };
   const zoom = (i, to) => { // around the middle of the window
     const s = frame.slots[i], p = pos[i], z = Math.max(1, Math.min(ZMAX, to)), a = window32(s, p.z), b = window32(s, z), keep = (q, m, n) => n > .99 ? .5 : Math.max(0, Math.min(1, ((1 - m) * q + m / 2 - n / 2) / (1 - n)));
-    pos[i] = { x: keep(p.x, a.w, b.w), y: keep(p.y, a.h, b.h), z }; showCrop(); if (shots[i]) strip();
+    pos[i] = { x: keep(p.x, a.w, b.w), y: keep(p.y, a.h, b.h), z, f: p.f }; showCrop(); if (shots[i]) strip();
   };
   const moved = () => { if (blobs.some(Boolean)) saveDraft().catch(() => {}); };
   // dragging: `grab` gives what to do with every movement in pixels, or nothing when there is nothing to move. A short tap stays a tap.
@@ -298,7 +298,9 @@
     el.addEventListener('pointermove', go); el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
   });
   let dragged = -1000, zoomT;
-  $('#zoom').addEventListener('click', e => { const d = e.target.closest('button')?.dataset.z; if (!d || !canMove()) return; if (+d) zoom(aim, Math.round(pos[aim].z * 5 + +d) / 5); else { pos[aim] = { x: .5, y: .5, z: 1 }; showCrop(); if (shots[aim]) strip(); } moved(); });
+  $('#zoom').addEventListener('click', e => { const d = e.target.closest('button')?.dataset.z; if (!d || !canMove()) return;
+    if (d === 'm') { const p = pos[aim]; pos[aim] = { ...p, x: 1 - p.x, f: !p.f }; showStill(shots[aim], aim); showCrop(); strip(); moved(); return; } // mirror this picture; the same part of it stays in the frame
+    if (+d) zoom(aim, Math.round(pos[aim].z * 5 + +d) / 5); else { pos[aim] = { x: .5, y: .5, z: 1, f: pos[aim].f }; showCrop(); if (shots[aim]) strip(); } moved(); });
   $('#view').addEventListener('wheel', e => { if (!canMove()) return; e.preventDefault(); zoom(aim, pos[aim].z * Math.exp(-e.deltaY * (e.ctrlKey ? .01 : .0015))); clearTimeout(zoomT); zoomT = setTimeout(moved, 400); }, { passive: false });
   const fingers = new Map(); let apart = 0; // pinch
   const spread = () => { const [a, b] = [...fingers.values()]; return Math.hypot(a.x - b.x, a.y - b.y) || 1; };
@@ -313,21 +315,21 @@
     if (!busy && sel !== i) choose(i);
     const s = frame.slots[i]; return (dx, dy) => { const v = window32(s, pos[i].z); if (shots[i] && !finishing) move(i, -dx * k / s.w * v.w, -dy * k / s.h * v.h); };
   });
-  const showStill = cv => { const st = $('#still'); st.width = cv.width; st.height = cv.height; st.getContext('2d').drawImage(cv, 0, 0); st.hidden = false; };
-  const choose = i => { sel = i; showStill(shots[i]); paint(-1); }; // a finished picture, back in the large view to move, zoom or take again
+  const showStill = (cv, i) => { const st = $('#still'); st.classList.toggle('flip', !!pos[i]?.f); st.width = cv.width; st.height = cv.height; st.getContext('2d').drawImage(cv, 0, 0); st.hidden = false; };
+  const choose = i => { sel = i; showStill(shots[i], i); paint(-1); }; // a finished picture, back in the large view to move, zoom or take again
   const paint = now => {
     const full = shots.every(Boolean);
     $('#strip').style.setProperty('--ar', frame.w / frame.h);
     strip(); fitView(now >= 0 ? now : sel >= 0 ? sel : shots.findIndex(s => !s));
     $$('.bt-slot').forEach((b, i) => { b.disabled = busy || !shots[i]; b.classList.toggle('now', i === (now >= 0 ? now : sel)); });
-    $('#go').hidden = busy ? !answer : full; $('#redo').hidden = !answer && (busy || sel < 0); $('#cancel').disabled = busy && !answer; $('#reframe').hidden = busy || shots.some(Boolean); $('#finish').hidden = busy || !full; $('#pick-photo').hidden = busy || (full && sel < 0);
-    $('#go').textContent = answer ? 'Lanjut' : shots.some(Boolean) ? 'Lanjut foto' : 'Mulai foto';
-    $('#tip').textContent = answer ? `Foto ${now + 1} dari ${shots.length}. Geser atau zoom kalau belum pas.` : busy ? `Foto ${now + 1} dari ${shots.length}` : sel >= 0 ? `Foto ${sel + 1}. Geser, zoom, atau ulang. Ketuk foto lain di frame untuk mengaturnya.` : shots.some(Boolean) ? 'Ketuk foto di frame untuk mengaturnya, atau lanjut.' : REMOTE ? `${shots.length} foto, hitungan 3 detik tiap foto. Atau pakai foto dari galeri HP-mu lewat tombol galeri.` : `${shots.length} foto, hitungan 3 detik tiap foto. Lihat ke kamera.`;
+    $('#go').hidden = busy ? !answer : full; $('#redo').hidden = !answer && (busy || sel < 0); $('#cancel').disabled = busy && !answer; $('#reframe').hidden = busy || shots.some(Boolean); $('#finish').hidden = busy || !full; $('#bar-gallery').hidden = !REMOTE || busy || (full && sel < 0);
+    $('#go').textContent = answer ? 'Lanjut' : REMOTE ? 'Pakai kamera' : shots.some(Boolean) ? 'Lanjut foto' : 'Mulai foto'; $('#redo').textContent = REMOTE && !answer ? 'Ulang kamera' : 'Ulang';
+    $('#tip').textContent = answer ? `Foto ${now + 1} dari ${shots.length}. Geser atau zoom kalau belum pas.` : busy ? `Foto ${now + 1} dari ${shots.length}` : sel >= 0 ? (REMOTE ? `Foto ${sel + 1}. Geser, zoom, atau ganti: ulang pakai kamera atau ambil dari galeri.` : `Foto ${sel + 1}. Geser, zoom, atau ulang. Ketuk foto lain di frame untuk mengaturnya.`) : shots.some(Boolean) ? (REMOTE ? 'Foto berikutnya: pakai kamera atau ambil dari galeri. Ketuk foto di frame untuk mengaturnya.' : 'Ketuk foto di frame untuk mengaturnya, atau lanjut.') : REMOTE ? `${shots.length} foto. Pakai kamera (hitungan 3 detik tiap foto) atau ambil dari galeri HP-mu.` : `${shots.length} foto, hitungan 3 detik tiap foto. Lihat ke kamera.`;
   };
   async function toShoot(f, left, draft) {
     frame = f; busy = timeUp = quit = false; sel = -1; answer = null; until = Date.now() + left;
     blobs = f.slots.map((_, i) => draft?.frame === f.id && draft.shots[i] || null);
-    clips = f.slots.map((_, i) => blobs[i] && draft.clips[i] || null); pos = f.slots.map((_, i) => blobs[i] && draft.pos?.[i] || { x: .5, y: .5, z: 1 });
+    clips = f.slots.map((_, i) => blobs[i] && draft.clips[i] || null); pos = f.slots.map((_, i) => blobs[i] && draft.pos?.[i] || { x: .5, y: .5, z: 1, f: false });
     shots = await Promise.all(blobs.map(b => b && toCanvas(b).catch(() => null)));
     $$('.bt-slot').forEach(b => b.remove());
     $('#strip').insertAdjacentHTML('beforeend', f.slots.map((s, i) => `<button type="button" class="bt-slot" data-i="${i}" aria-label="Atur foto ${i + 1}" style="left:${s.x / f.w * 100}%;top:${s.y / f.h * 100}%;width:${s.w / f.w * 100}%;height:${s.h / f.h * 100}%"><span>Ulang</span></button>`).join(''));
@@ -367,8 +369,8 @@
     if (!stream || !live.videoWidth) { stopClip?.().catch(() => {}); return false; } // camera pulled out halfway
     const cv = document.createElement('canvas'); const vw = live.videoWidth, vh = live.videoHeight; cv.width = Math.round(Math.min(vw, vh * RAW)); cv.height = Math.round(cv.width / RAW); cv.getContext('2d').drawImage(live, -Math.round((vw - cv.width) / 2), -Math.round((vh - cv.height) / 2));
     const fl = $('#flash'); fl.classList.remove('on'); void fl.offsetWidth; fl.classList.add('on'); beep(1320, .18);
-    shots[i] = cv; pos[i] = { x: .5, y: .5, z: 1 };
-    showStill(cv); paint(i);
+    shots[i] = cv; pos[i] = { x: .5, y: .5, z: 1, f: mirrored() }; // taken as it was shown: mirrored when the preview was
+    showStill(cv, i); paint(i);
     const shown = wait(LIVE_MS - 3000); clips[i] = null;
     try { blobs[i] = await jpeg(cv, .92); await saveDraft(); } catch { toast('Foto belum tersimpan di perangkat, jangan tutup halaman ini'); }
     await shown;
@@ -382,18 +384,18 @@
   };
   const shoot = async list => {
     if (busy || !stream || timeUp) return;
-    busy = true;
+    busy = true; let redoing = -1;
     try {
       for (const i of list) {
-        let ok; do ok = await snap(i); while (ok && await ask(i));
-        if (!ok || timeUp || quit) break;
+        let ok, again; do { ok = await snap(i); again = ok && await ask(i); if (again && REMOTE) { redoing = i; break; } } while (again);
+        if (!ok || timeUp || quit || REMOTE) break; // remote: after every picture the guest chooses camera or gallery for the next one, nothing starts by itself
       }
     } finally { busy = false; answer = null; $('#count').textContent = ''; $('#still').hidden = true; }
-    if (quit) return; if (timeUp) finish(); else if (shots.every(Boolean)) choose(list.at(-1)); else paint(-1);
+    if (quit) return; if (timeUp) finish(); else if (redoing >= 0) choose(redoing); else if (shots.every(Boolean)) choose(list.at(-1)); else paint(-1);
   };
   // remote: pictures from the phone's own gallery instead of the camera. A picture is cut to 3:2 like a camera picture (a tall one a little above its middle,
   // where faces usually are). They fill the empty slots in order, or replace the one picked in the frame. They have no live clip: the live version shows them still.
-  $('#pick-photo').addEventListener('click', () => { if (!busy && !timeUp) $('#photo-file').click(); });
+  $('#bar-gallery').addEventListener('click', () => { if (!busy && !timeUp) $('#photo-file').click(); });
   $('#photo-file').addEventListener('change', async e => {
     const files = [...e.target.files].filter(f => f.type.startsWith('image/')); e.target.value = '';
     if (!files.length || busy || timeUp || !frame) return;
@@ -405,7 +407,7 @@
         try {
           const b = await createImageBitmap(files[k]), w = Math.round(Math.min(b.width, b.height * RAW)), h = Math.round(w / RAW), cv = document.createElement('canvas'); cv.width = w; cv.height = h;
           cv.getContext('2d').drawImage(b, -Math.round((b.width - w) / 2), -Math.round((b.height - h) * (b.height > b.width ? .35 : .5))); b.close();
-          shots[i] = cv; pos[i] = { x: .5, y: .5, z: 1 }; clips[i] = null; blobs[i] = await jpeg(cv, .92);
+          shots[i] = cv; pos[i] = { x: .5, y: .5, z: 1, f: false }; clips[i] = null; blobs[i] = await jpeg(cv, .92);
         } catch { bad++; }
       }
       await saveDraft().catch(() => toast('Foto belum tersimpan di perangkat, jangan tutup halaman ini'));
