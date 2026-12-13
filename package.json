@@ -10,8 +10,8 @@
     "vite": "^8.4.2"
   },
   "scripts": {
-    "deploy": "node scripts/stamp-version.mjs && cf deploy",
-    "dev": "cf dev",
-    "build": "cf build"
+    "deploy": "bun scripts/stamp-version.mjs && bunx cf deploy",
+    "dev": "bunx cf dev",
+    "build": "bunx cf build"
   }
 }

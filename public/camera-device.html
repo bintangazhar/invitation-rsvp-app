@@ -1,0 +1,408 @@
+<!doctype html>
+<html lang="id" data-theme="dark" data-hue="pink">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex">
+<title>Kamera photobooth · IKOBASIK</title><meta name="theme-color" content="#000000">
+<link rel="stylesheet" href="/styles.css?v=c51f74bb1c">
+<style>
+/* the whole page is the camera: own prefixes only, styles.css already owns .cam/.row/.stage */
+html,body{height:100%}
+body{margin:0;background:#000;color:#fff;overflow:hidden;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-user-select:none;user-select:none}
+.stage{position:fixed;inset:0;background:#000;overflow:hidden}
+.layer{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block}
+.stage.fill .layer{object-fit:cover}
+.hud{position:absolute;top:0;left:0;right:0;display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:calc(10px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) 16px calc(12px + env(safe-area-inset-left));background:linear-gradient(#000b,transparent);pointer-events:none;transition:opacity .3s}
+.chip{display:inline-flex;align-items:center;gap:7px;min-width:0;padding:6px 11px;border-radius:999px;background:#0c0a11cc;border:1px solid #ffffff1f;font-size:12.5px;font-weight:600}
+.chip i{width:7px;height:7px;border-radius:50%;background:#8b8790;flex:0 0 auto;transition:background .2s}
+.chip.live i{background:#3ddc84;box-shadow:0 0 9px #3ddc8499}
+.chip.busy i{background:#ffb84d}
+.chip.bad i{background:#ff5d7e}
+.chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.meta{font-size:11px;line-height:1.4;text-align:right;opacity:.6;max-width:46vw;white-space:pre-line;font-variant-numeric:tabular-nums}
+.idle{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:16px;padding:24px;text-align:center}
+.play{width:92px;height:92px;border:0;border-radius:50%;background:#ff3f8e;color:#1a0512;display:grid;place-items:center;box-shadow:0 12px 34px #ff3f8e59;transition:transform .12s}
+.play:active{transform:scale(.94)}
+.play:disabled{opacity:.4;box-shadow:none}
+.hint{font-size:13px;opacity:.6}
+.bar{position:absolute;left:0;right:0;bottom:0;display:flex;align-items:center;justify-content:center;gap:8px;padding:16px calc(12px + env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left));background:linear-gradient(transparent,#000d 45%);transition:opacity .3s}
+.bar button{border:0;color:#fff;display:grid;place-items:center;transition:transform .12s}
+.bar button:active{transform:scale(.93)}
+.sq{width:48px;height:48px;border-radius:50%;background:#17141de6;border:1px solid #ffffff2b;position:relative;backdrop-filter:blur(10px)}
+.stop{width:58px;height:58px;border-radius:50%;background:#ff3f8e;color:#1a0512;margin-left:2px}
+.badge{position:absolute;right:-4px;bottom:-4px;padding:1px 5px;border-radius:999px;background:#000c;border:1px solid #ffffff26;font-size:9.5px;font-weight:700;line-height:1.4;font-variant-numeric:tabular-nums}
+.panel{position:absolute;left:10px;right:10px;bottom:calc(92px + env(safe-area-inset-bottom));margin:0 auto;max-width:520px;display:grid;gap:10px;padding:14px 14px 10px;border-radius:18px;background:#121018f2;border:1px solid #ffffff1f;backdrop-filter:blur(14px);transition:opacity .2s}
+.prow{display:grid;grid-template-columns:52px 1fr 46px;align-items:center;gap:10px;font-size:12.5px}
+.prow>span{opacity:.66}
+.prow output{text-align:right;font-variant-numeric:tabular-nums;font-weight:700;font-size:11.5px}
+.panel input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:26px;background:transparent;margin:0}
+.panel input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:#ffffff2e}
+.panel input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;margin-top:-8px;border-radius:50%;background:#ff3f8e;border:0;box-shadow:0 2px 8px #0007}
+.panel input[type=range]::-moz-range-track{height:4px;border-radius:2px;background:#ffffff2e}
+.panel input[type=range]::-moz-range-thumb{width:20px;height:20px;border:0;border-radius:50%;background:#ff3f8e}
+.pfoot{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:11px;opacity:.62}
+.pfoot button{background:none;border:1px solid #ffffff2b;border-radius:999px;padding:5px 12px;font-size:11.5px;color:#fff}
+.err{position:absolute;left:12px;right:12px;top:calc(66px + env(safe-area-inset-top));margin:0 auto;max-width:520px;padding:10px 14px;border-radius:12px;background:#3a0e1eee;border:1px solid #ff5d7e4d;color:#ffc9d7;font-size:13px;line-height:1.45;text-align:center;transition:opacity .3s}
+.err:empty{display:none}
+.stage.clean :is(.hud,.bar,.err,.panel){opacity:0;pointer-events:none}
+@media (max-width:380px){.sq{width:42px;height:42px}.stop{width:50px;height:50px}.bar{gap:6px;padding-left:calc(10px + env(safe-area-inset-left));padding-right:calc(10px + env(safe-area-inset-right))}.panel{left:8px;right:8px;padding:12px 12px 8px}}
+#preview-note{display:none}
+</style>
+</head>
+<body>
+<main class="stage fill" id="stage">
+  <video class="layer" id="preview" playsinline autoplay muted hidden></video>
+  <canvas class="layer" id="out" hidden></canvas>
+  <span id="preview-note" aria-hidden="true"></span>
+  <div class="hud" id="hud" hidden>
+    <span class="chip" id="chip"><i></i><span id="status" role="status">Siap</span></span>
+    <span class="meta" id="info"></span>
+  </div>
+  <div class="idle" id="idle">
+    <button class="play" id="start" aria-label="Mulai kamera"><svg viewBox="0 0 24 24" width="40" height="40" aria-hidden="true"><path d="M8.5 5.2v13.6L19 12z" fill="currentColor"/></svg></button>
+    <span class="hint">Ketuk untuk mulai</span>
+  </div>
+  <div class="panel" id="panel" hidden>
+    <label class="prow"><span>EV</span><input type="range" id="ev" min="-2" max="2" step="0.1" value="0"><output id="evo">0</output></label>
+    <label class="prow"><span>Suhu</span><input type="range" id="wbt" min="-100" max="100" step="1" value="0"><output id="wbto">0</output></label>
+    <label class="prow"><span>Tint</span><input type="range" id="wbn" min="-100" max="100" step="1" value="0"><output id="wbno">0</output></label>
+    <div class="pfoot"><span id="pmode">Auto</span><button type="button" id="preset">Auto</button></div>
+  </div>
+  <div class="bar" id="bar" hidden>
+    <button type="button" class="sq" id="switch" aria-label="Ganti kamera" title="Ganti kamera" hidden><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5A8 8 0 0 1 17.6 5L20 7.4"/><path d="M20 3.5v4h-4"/><path d="M20 14.5A8 8 0 0 1 6.4 19L4 16.6"/><path d="M4 20.5v-4h4"/></svg></button>
+    <button type="button" class="sq" id="evbtn" aria-label="Exposure" title="Exposure (EV)"><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.6v2.2M12 19.2v2.2M2.6 12h2.2M19.2 12h2.2M5.1 5.1l1.6 1.6M17.3 17.3l1.6 1.6M18.9 5.1l-1.6 1.6M6.7 17.3l-1.6 1.6"/></svg><b class="badge" id="evbadge" hidden></b></button>
+    <button type="button" class="sq" id="wbbtn" aria-label="White balance" title="White balance (AWB)"><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor" stroke="none"/></svg><b class="badge" id="wbbadge" hidden></b></button>
+    <button type="button" class="sq" id="rotate" aria-label="Putar 90 derajat" title="Putar 90°"><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 3.5v4h-4"/></svg><b class="badge" id="deg" hidden></b></button>
+    <button type="button" class="sq" id="fit" aria-label="Tampilkan utuh" title="Penuhi layar / utuh"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5"/><path d="M20 15v5h-5"/><path d="M15 4h5v5"/><path d="M9 20H4v-5"/></svg></button>
+    <button type="button" class="stop" id="stop" aria-label="Berhenti" title="Berhenti"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2.5" fill="currentColor"/></svg></button>
+  </div>
+  <div class="err" id="error" role="alert"></div>
+  <select id="pick" hidden></select>
+</main>
+<script>
+(() => {
+  const $ = s => document.querySelector(s), hash = location.hash.slice(1).split('.'), room = hash[0], secret = hash[1];
+  const stage = $('#stage'), hud = $('#hud'), idle = $('#idle'), bar = $('#bar'), panel = $('#panel'), chip = $('#chip'), status = $('#status'), info = $('#info'), error = $('#error'), video = $('#preview'), canvas = $('#out'), note = $('#preview-note'), startBtn = $('#start'), stopBtn = $('#stop'), switchBtn = $('#switch'), rotateBtn = $('#rotate'), fitBtn = $('#fit'), evBtn = $('#evbtn'), wbBtn = $('#wbbtn'), deg = $('#deg'), evBadge = $('#evbadge'), wbBadge = $('#wbbadge'), evIn = $('#ev'), wbTIn = $('#wbt'), wbNIn = $('#wbn'), evOut = $('#evo'), wbTOut = $('#wbto'), wbNOut = $('#wbno'), pmode = $('#pmode'), presetBtn = $('#preset'), pick = $('#pick');
+  if (!room || !secret) { chip.className = 'chip bad'; status.textContent = 'QR tidak valid'; startBtn.disabled = true; return; }
+  const call = async (path, method = 'GET', body) => {
+    const r = await fetch('/api/booth/' + path, { method, headers: { authorization: 'Camera ' + secret, ...(body ? { 'content-type': 'application/json' } : {}) }, body: body && JSON.stringify(body) });
+    const data = await r.json().catch(() => ({})); if (!r.ok) throw Object.assign(new Error(data.error || 'Koneksi gagal'), { status: r.status }); return data;
+  };
+  const postState = state => call('camera/state?id=' + encodeURIComponent(room), 'POST', { state }).catch(() => {});
+  const say = (m, tone = '') => { status.textContent = m; chip.className = 'chip' + (tone ? ' ' + tone : ''); };
+  const err = m => error.textContent = m || '';
+
+  const ICE = { iceServers: [{ urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302'] }] };
+  // 1080p is plenty for a 4R print and much lighter than re-drawing 4K on a phone; an untouched camera still sends its own pixels
+  const MAXSIDE = 1920;
+  const canCanvas = typeof HTMLCanvasElement !== 'undefined' && typeof HTMLCanvasElement.prototype.captureStream === 'function';
+  if (!canCanvas) { evBtn.hidden = true; wbBtn.hidden = true; rotateBtn.hidden = true; } // no canvas capture: send the camera untouched
+  let stream = null, camTrack = null, out = null, pc = null, sessN = null, facing = 'environment', rot = 0, ev = 0, wbT = 0, wbN = 0, hwEV = false, evMin = -2, evMax = 2, evStep = .1, wake = null, cams = [];
+  // what the frame loop needs, worked out once per change instead of on every frame
+  let evGain = 1, wbFill = '';
+  const grade = () => {
+    evGain = ev && !hwEV ? Math.pow(2, ev) : 1;
+    wbFill = '';
+    if (!wbT && !wbN) return;
+    const t = wbT / 100, n = wbN / 100, wa = Math.abs(t) * .5, na = Math.abs(n) * .4, sum = wa + na || 1;
+    const a = t >= 0 ? [255, 168, 72] : [84, 150, 255], b = n >= 0 ? [255, 60, 180] : [60, 220, 140];
+    const r = Math.round((a[0] * wa + b[0] * na) / sum), g = Math.round((a[1] * wa + b[1] * na) / sum), bl = Math.round((a[2] * wa + b[2] * na) / sum);
+    wbFill = `rgba(${r},${g},${bl},${Math.min(.6, sum).toFixed(3)})`;
+  };
+  // state posts are throttled: a dragged slider should not hit the network on every step
+  let stateTimer = 0, stateNext = null;
+  const postStateSoon = state => {
+    stateNext = state;
+    if (stateTimer) return;
+    stateTimer = setTimeout(() => { stateTimer = 0; const s = stateNext; stateNext = null; if (s) postState(s); }, 500);
+  };
+  const gathered = p => new Promise(ok => {
+    if (p.iceGatheringState === 'complete') return ok(); const t = setTimeout(ok, 3500);
+    p.addEventListener('icegatheringstatechange', () => { if (p.iceGatheringState === 'complete') { clearTimeout(t); ok(); } });
+  });
+  // 4:3 first: the sensor is 4:3, so asking for 16:9 makes the camera cut the top and bottom away. `ideal` lets the browser settle on the closest mode it really has.
+  const WANT = [{ width: 4096, height: 3072 }, { width: 3840, height: 2880 }, { width: 3264, height: 2448 }, { width: 2560, height: 1920 }, { width: 1920, height: 1440 }];
+
+  const camInfo = () => {
+    const s = camTrack?.getSettings?.() || {};
+    return { w: video.videoWidth || s.width || 0, h: video.videoHeight || s.height || 0, facing: s.facingMode || facing, label: camTrack?.label || '' };
+  };
+  const sentInfo = () => (rot % 360 === 0 && !out) ? camInfo() : { w: canvas.width, h: canvas.height };
+  const label = () => {
+    const i = camInfo(), o = sentInfo();
+    if (!i.w) return info.textContent = '';
+    const name = cams.find(c => c.deviceId === camTrack?.getSettings?.().deviceId)?.label || '';
+    info.textContent = `${i.w}×${i.h}` + ((o.w !== i.w || o.h !== i.h || rot % 360) ? ` · kirim ${o.w}×${o.h}` : '') + (name ? `\n${name}` : '');
+  };
+
+  /* ---------------------------------------------------------------- output canvas
+     Only used when the picture has to be changed on the way out: rotation, exposure the
+     camera cannot do itself, or white balance (browsers expose no AWB control, so it is
+     done here). Otherwise the camera track goes to the booth untouched and full size. */
+  const needsOut = () => canCanvas && (rot % 360 !== 0 || wbT !== 0 || wbN !== 0 || (ev !== 0 && !hwEV));
+  const stopOut = () => {
+    if (out?.raf && video.cancelVideoFrameCallback) { try { video.cancelVideoFrameCallback(out.raf); } catch {} }
+    out?.track?.stop(); out?.stream?.getTracks().forEach(t => t.stop()); out = null;
+    canvas.hidden = true; video.style.opacity = ''; video.style.pointerEvents = '';
+  };
+  const paint = (c, cv) => {
+    const vw = video.videoWidth, vh = video.videoHeight; if (!vw) return;
+    const swap = rot % 180 !== 0, k = Math.min(cv.width / (swap ? vh : vw), cv.height / (swap ? vw : vh));
+    const iw = vw * k, ih = vh * k;
+    c.fillStyle = '#000'; c.fillRect(0, 0, cv.width, cv.height);
+    c.save(); c.translate(cv.width / 2, cv.height / 2); c.rotate(rot * Math.PI / 180);
+    c.drawImage(video, -iw / 2, -ih / 2, iw, ih);
+    // exposure: `lighter` adds light, `multiply` takes it away. Plain canvas blends (no ctx.filter, which Safari does not have yet), so every browser grades the same.
+    if (evGain < 1) {
+      c.globalCompositeOperation = 'multiply';
+      const v = Math.round(255 * evGain); c.fillStyle = `rgb(${v},${v},${v})`;
+      c.fillRect(-iw / 2, -ih / 2, iw, ih);
+    } else if (evGain > 1) {
+      c.globalCompositeOperation = 'lighter';
+      for (let g = evGain - 1; g > 0.001; g -= 1) { c.globalAlpha = Math.min(1, g); c.drawImage(video, -iw / 2, -ih / 2, iw, ih); }
+    }
+    c.globalAlpha = 1; c.globalCompositeOperation = 'source-over'; c.restore();
+    if (wbFill) { c.globalCompositeOperation = 'soft-light'; c.fillStyle = wbFill; c.fillRect(0, 0, cv.width, cv.height); c.globalCompositeOperation = 'source-over'; }
+  };
+  const buildOut = () => {
+    if (!needsOut()) return stopOut();
+    const vw = video.videoWidth, vh = video.videoHeight; if (!vw || !camTrack) return stopOut();
+    const swap = rot % 180 !== 0, k = Math.min(1, MAXSIDE / Math.max(vw, vh));
+    const cw = Math.round((swap ? vh : vw) * k), ch = Math.round((swap ? vw : vh) * k);
+    if (!out || canvas.width !== cw || canvas.height !== ch) {
+      stopOut();
+      canvas.width = cw; canvas.height = ch;
+      const c = canvas.getContext('2d', { alpha: false, desynchronized: true });
+      const loop = () => { if (!out) return; paint(c, canvas); out.raf = video.requestVideoFrameCallback ? video.requestVideoFrameCallback(loop) : requestAnimationFrame(loop); };
+      const s = canvas.captureStream(30), track = s.getVideoTracks()[0];
+      out = { stream: s, track, loop, c };
+      if (track) track.contentHint = 'detail';
+      loop(); // one chain only; slider moves only repaint, they don't start another loop
+    }
+    canvas.hidden = false; video.style.opacity = '0'; video.style.pointerEvents = 'none';
+  };
+  const sendTrack = () => needsOut() && out ? out.track : camTrack;
+  const sender = () => pc?.getSenders().find(s => s.track?.kind === 'video' || s.__video);
+  async function applyTrack() {
+    const s = sender(); if (!s) return;
+    const want = sendTrack(); if (s.track === want) return; // already sending it
+    try { await s.replaceTrack(want); } catch {}
+  }
+  const syncOut = () => { grade(); buildOut(); label(); applyTrack(); };
+
+  async function openCamera(deviceId, side) {
+    const base = deviceId ? { deviceId: { exact: deviceId } } : { facingMode: { ideal: side || facing } };
+    let s = null;
+    for (const w of WANT) {
+      try { s = await navigator.mediaDevices.getUserMedia({ audio: false, video: { ...base, frameRate: { ideal: 30, max: 30 }, width: { ideal: w.width }, height: { ideal: w.height } } }); break; }
+      catch (e) { if (!['OverconstrainedError', 'NotFoundError', 'NotReadableError'].includes(e.name)) throw e; }
+    }
+    if (!s) s = await navigator.mediaDevices.getUserMedia({ audio: false, video: { ...base, frameRate: { ideal: 30, max: 30 } } });
+    try { // some browsers cap the first request: ask the track for its largest mode
+      const t = s.getVideoTracks()[0], cap = t.getCapabilities?.(), cur = t.getSettings();
+      if (cap?.width?.max && cap?.height?.max && (cur.width || 0) < cap.width.max) await t.applyConstraints({ width: { ideal: cap.width.max }, height: { ideal: cap.height.max } });
+    } catch {}
+    return s;
+  }
+  // exposure on the camera itself keeps the untouched full-size stream; without that, the canvas does it
+  function readEv(track) {
+    hwEV = false;
+    try {
+      const cap = track.getCapabilities?.().exposureCompensation;
+      if (cap && isFinite(cap.min) && isFinite(cap.max) && cap.max > cap.min) {
+        hwEV = true; evMin = Math.max(cap.min, -3); evMax = Math.min(cap.max, 3); evStep = cap.step || .1;
+      }
+    } catch {}
+    if (!hwEV) { evMin = -2; evMax = 2; evStep = .1; }
+    evIn.min = evMin; evIn.max = evMax; evIn.step = evStep;
+    ev = Math.min(evMax, Math.max(evMin, ev));
+    evIn.value = ev; evOut.textContent = fmtEv(ev);
+    evBadge.hidden = Math.abs(ev) < 1e-6; evBadge.textContent = fmtEv(ev);
+    evIn.title = hwEV ? 'Exposure dari kamera' : 'Exposure di device (software)';
+    pmode.textContent = hwEV ? 'EV kamera · WB software' : 'EV + WB software';
+    pmode.title = hwEV ? 'Exposure diatur lensa, white balance digambar di device' : 'Device ini tidak punya exposure di kamera';
+    grade();
+  }
+  const fmtEv = v => (v > 0 ? '+' : '') + (Math.round(v * 10) / 10).toFixed(Math.abs(v % 1) > 1e-9 ? 1 : 0);
+  const fmtWb = v => v === 0 ? '0' : (v > 0 ? '+' : '') + v;
+  let evTimer = 0;
+  // hardware exposure is applied a beat after the slider moves: one constraint call per gesture step is wasteful
+  function applyEv() {
+    if (hwEV && camTrack) {
+      clearTimeout(evTimer);
+      evTimer = setTimeout(async () => {
+        evTimer = 0;
+        try { await camTrack.applyConstraints({ advanced: [{ exposureCompensation: ev }] }); }
+        catch { hwEV = false; syncOut(); }
+      }, 90);
+      return;
+    }
+    syncOut();
+  }
+  function applyWb() {
+    wbTOut.textContent = fmtWb(wbT); wbNOut.textContent = fmtWb(wbN);
+    wbBadge.hidden = !wbT && !wbN;
+    wbBadge.textContent = wbT || wbN ? `T${fmtWb(wbT)}` : '';
+    syncOut();
+  }
+  async function listCams() {
+    try {
+      cams = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput' && d.deviceId);
+    } catch { cams = []; }
+    const cur = camTrack?.getSettings?.().deviceId || '';
+    pick.innerHTML = cams.length
+      ? cams.map((d, i) => `<option value="${d.deviceId}">${d.label || 'Kamera ' + (i + 1)}</option>`).join('')
+      : '<option value="">Kamera bawaan</option>';
+    if (cur && cams.some(d => d.deviceId === cur)) pick.value = cur;
+    switchBtn.hidden = !stream || cams.length < 2;
+  }
+  function stop(notify = true) {
+    sessN = null; pc?.close(); pc = null;
+    clearTimeout(stateTimer); stateTimer = 0; stateNext = null; clearTimeout(evTimer); evTimer = 0;
+    stopOut(); stream?.getTracks().forEach(t => t.stop()); stream = null; camTrack = null;
+    video.srcObject = null; video.hidden = true; video.style.opacity = ''; video.style.pointerEvents = '';
+    info.textContent = ''; err(''); stage.classList.remove('clean'); panel.hidden = true;
+    hud.hidden = true; bar.hidden = true; idle.hidden = false;
+    switchBtn.hidden = true; deg.hidden = true; evBadge.hidden = true; wbBadge.hidden = true;
+    if (notify) postState({ link: 'off', on: false });
+  }
+  async function start() {
+    if (stream) return;
+    err(''); say('Menyalakan…', 'busy');
+    try { wake = wake && !wake.released ? wake : await navigator.wakeLock?.request('screen').catch(() => null); } catch {}
+    try { stream = await openCamera(pick.value || camTrack?.getSettings?.().deviceId); }
+    catch (e) {
+      say('Kamera gagal', 'bad');
+      err(e.name === 'NotAllowedError' ? 'Izin kamera ditolak. Izinkan kamera di browser lalu coba lagi.' : 'Kamera device tidak bisa dibuka.');
+      postState({ link: 'off', on: false }); return;
+    }
+    camTrack = stream.getVideoTracks()[0];
+    camTrack.contentHint = 'detail';
+    camTrack.addEventListener('ended', () => { if (stream) stop(); });
+    video.srcObject = stream; video.hidden = false;
+    idle.hidden = true; hud.hidden = false; bar.hidden = false;
+    await video.play().catch(() => {});
+    await new Promise(r => { if (video.videoWidth) return r(); const t = setTimeout(r, 2000); video.addEventListener('loadedmetadata', () => { clearTimeout(t); r(); }, { once: true }); });
+    readEv(camTrack);
+    applyEv(); syncOut(); await listCams();
+    switchBtn.hidden = cams.length < 2;
+    say('Menghubungkan…', 'busy'); postState({ link: 'connecting', on: true, ...camInfo() });
+
+    pc?.close(); const p = pc = new RTCPeerConnection(ICE), n = sessN = Date.now();
+    p.addTrack(sendTrack(), new MediaStream([sendTrack()]));
+    try {
+      const s = p.getSenders().find(x => x.track?.kind === 'video'), params = s?.getParameters();
+      if (params) {
+        params.degradationPreference = 'maintain-resolution'; // never trade pixels for a higher frame rate
+        params.encodings = params.encodings?.length ? params.encodings : [{}];
+        params.encodings[0].maxBitrate = 8_000_000;
+        await s.setParameters(params);
+      }
+    } catch {}
+    p.onconnectionstatechange = () => {
+      if (p !== pc) return;
+      const st = p.connectionState;
+      if (st === 'connected') { say('Terhubung', 'live'); postState({ link: 'connected', on: true, ...sentInfo() }); label(); }
+      else if (st === 'disconnected') { say('Menyambung…', 'busy'); postState({ link: 'disconnected', on: true, ...sentInfo() }); }
+      else if (st === 'failed' || st === 'closed') { say('Koneksi berakhir', 'bad'); postState({ link: 'failed', on: false }); }
+      else if (st === 'connecting' || st === 'checking') say('Menghubungkan…', 'busy');
+    };
+    try {
+      await p.setLocalDescription(await p.createOffer()); await gathered(p);
+      if (p !== pc) return;
+      await call('camera/signal?id=' + encodeURIComponent(room), 'POST', { data: { n, sdp: p.localDescription.sdp } });
+      for (let i = 0; i < 150 && p === pc; i++) {
+        const { peer } = await call('camera/signal?id=' + encodeURIComponent(room), 'POST', {});
+        if (peer?.n === n && peer.sdp) { await p.setRemoteDescription({ type: 'answer', sdp: peer.sdp }); return; }
+        await new Promise(r => setTimeout(r, 1200));
+      }
+      if (p === pc) { say('Booth tidak menjawab', 'bad'); err('Pastikan booth sudah memilih kamera device ini, lalu tekan berhenti dan mulai lagi.'); postState({ link: 'failed', on: false }); }
+    } catch (e) {
+      if (p === pc) {
+        say(e.status === 404 ? 'Sesi berakhir' : 'Gagal menyambung', 'bad');
+        err(e.status === 404 ? 'Buat QR pairing baru di booth.' : 'Coba tekan berhenti lalu mulai lagi.');
+        postState({ link: 'failed', on: false });
+      }
+    }
+  }
+  // another camera while streaming: same booth connection, only the picture source changes.
+  // the old track is released first: iOS only allows one camera open at a time, so opening the next while the old one runs fails
+  async function useCam(deviceId, nextFacing) {
+    if (nextFacing) facing = nextFacing;
+    if (!stream) return;
+    const before = { id: camTrack?.getSettings?.().deviceId || '', facing };
+    say('Ganti kamera…', 'busy');
+    stopOut(); stream?.getTracks().forEach(t => t.stop()); stream = null; camTrack = null; video.srcObject = null;
+    let s = null, failed = '';
+    try { s = await openCamera(deviceId); }
+    catch (e) {
+      failed = e.name === 'NotReadableError' ? 'Kamera itu sedang dipakai aplikasi lain.' : 'Kamera itu tidak bisa dibuka.';
+      err(failed);
+      try { s = await openCamera(before.id, before.facing); say('Kamera sebelumnya', 'busy'); } catch { stop(); return; }
+    }
+    try {
+      stream = s; camTrack = s.getVideoTracks()[0]; camTrack.contentHint = 'detail';
+      camTrack.addEventListener('ended', () => { if (stream) stop(); });
+      video.srcObject = s; await video.play().catch(() => {});
+      await new Promise(r => { if (video.videoWidth) return r(); const t = setTimeout(r, 1500); video.addEventListener('loadedmetadata', () => { clearTimeout(t); r(); }, { once: true }); });
+      readEv(camTrack); applyEv(); syncOut(); await listCams();
+      const linked = pc?.connectionState === 'connected';
+      postState({ link: linked ? 'connected' : 'connecting', on: true, ...sentInfo() });
+      say(linked ? 'Terhubung' : 'Menghubungkan…', linked ? 'live' : 'busy');
+      if (!failed) err('');
+    } catch { stop(); }
+  }
+  startBtn.addEventListener('click', start);
+  stopBtn.addEventListener('click', () => { stop(); say('Siap'); });
+  switchBtn.addEventListener('click', () => {
+    if (cams.length < 2) return;
+    const at = cams.findIndex(d => d.deviceId === (camTrack?.getSettings?.().deviceId || pick.value));
+    const next = cams[(at + 1) % cams.length]; pick.value = next.deviceId; useCam(next.deviceId);
+    if (navigator.vibrate) navigator.vibrate(12);
+  });
+  rotateBtn.addEventListener('click', () => {
+    if (!stream) return;
+    rot = (rot + 90) % 360;
+    deg.hidden = !rot; deg.textContent = rot ? rot + '°' : '';
+    syncOut();
+    postStateSoon({ link: pc?.connectionState === 'connected' ? 'connected' : 'connecting', on: true, ...sentInfo() });
+    if (navigator.vibrate) navigator.vibrate(12);
+  });
+  fitBtn.addEventListener('click', () => {
+    stage.classList.toggle('fill');
+    fitBtn.setAttribute('aria-label', stage.classList.contains('fill') ? 'Tampilkan utuh' : 'Penuhi layar');
+    if (navigator.vibrate) navigator.vibrate(8);
+  });
+  const togglePanel = on => {
+    if (!stream) return;
+    panel.hidden = on === undefined ? !panel.hidden : !on;
+    stage.classList.remove('clean');
+  };
+  evBtn.addEventListener('click', () => togglePanel());
+  wbBtn.addEventListener('click', () => togglePanel());
+  // EV: the camera's own exposure when it has one, otherwise drawn on this device
+  const onEv = () => {
+    ev = +evIn.value; evOut.textContent = fmtEv(ev);
+    evBadge.hidden = Math.abs(ev) < 1e-6; evBadge.textContent = fmtEv(ev);
+    applyEv();
+    postStateSoon({ link: pc?.connectionState === 'connected' ? 'connected' : 'connecting', on: true, ...sentInfo() });
+  };
+  evIn.addEventListener('input', onEv);
+  wbTIn.addEventListener('input', () => { wbT = +wbTIn.value; applyWb(); });
+  wbNIn.addEventListener('input', () => { wbN = +wbNIn.value; applyWb(); });
+  presetBtn.addEventListener('click', () => {
+    ev = 0; wbT = 0; wbN = 0;
+    evIn.value = 0; wbTIn.value = 0; wbNIn.value = 0;
+    evOut.textContent = '0'; wbTOut.textContent = '0'; wbNOut.textContent = '0';
+    evBadge.hidden = true; wbBadge.hidden = true;
+    applyEv(); applyWb();
+  });
+  // tap the picture to hide the overlays and see the frame untouched
+  stage.addEventListener('click', e => { if (!stream || e.target.closest('button')) return; if (!panel.hidden) { panel.hidden = true; return; } stage.classList.toggle('clean'); });
+  pick.addEventListener('change', () => useCam(pick.value));
+  video.addEventListener('resize', () => { if (stream) { buildOut(); label(); } });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && stream) navigator.wakeLock?.request('screen').catch(() => {}); });
+  addEventListener('pagehide', () => stop(false));
+})();
+</script>
+</body>
+</html>

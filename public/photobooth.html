@@ -9,7 +9,7 @@
 <link rel="icon" href="favicon.svg?v=1" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@400;500;700;900&family=Space+Grotesk:wght@400;500;600;700&family=Silkscreen&family=Pacifico&display=swap">
-<link rel="stylesheet" href="styles.css?v=316cd6d9c8">
+<link rel="stylesheet" href="styles.css?v=c51f74bb1c">
 <link rel="stylesheet" href="photobooth.css">
 </head>
 <body class="booth">
@@ -161,6 +161,19 @@
     <button type="button" class="pill js-flip" hidden>Balik kamera (depan / belakang)</button>
     <div class="bt-test"><video id="v-test" playsinline muted aria-label="Tes kamera foto"></video><span class="pix" id="test-k"></span><div class="cam-off" id="test-off" hidden><p></p><button type="button" class="pill js-cam" hidden>Coba lagi</button></div></div>
     <p class="bt-camok js-remote" id="test-ok" role="status"></p>
+    <!-- on hold: drop the hidden attribute to show the controller device card again -->
+    <section class="js-venue bt-ctl" hidden>
+      <div class="bt-ctl-h"><h2>Controller device</h2><button type="button" class="pill" id="controller-create">Tampilkan QR</button></div>
+      <p class="ci-note muted">Scan QR dengan HP atau tablet, lalu tekan Mirror layar dan pilih tab ini. Layar booth tampil di device dan bisa diketuk; kamera tetap di laptop.</p>
+      <button type="button" class="pill" id="controller-mirror">Mirror layar</button>
+      <div class="bt-ctl-box" id="controller-box" hidden><a id="controller-qr" class="bt-qr" aria-label="QR untuk menghubungkan controller"></a><p class="ci-note muted" id="controller-url"></p></div>
+    </section>
+    <section class="js-venue bt-ctl">
+      <div class="bt-ctl-h"><h2>Kamera device</h2><button type="button" class="pill" id="camera-create">Buat QR pairing</button></div>
+      <p class="ci-note muted">Device lain (HP/tablet apa pun) jadi kamera foto. Scan QR dengan device kamera itu, lalu izinkan kameranya. Pada <b>Kamera foto</b> di bawah ini pilih <b>Kamera device</b>.</p>
+      <p class="ci-note" id="camera-status" role="status">Belum dipasangkan. Buat QR pairing, lalu scan dengan device kamera.</p>
+      <div class="bt-ctl-box" id="camera-box" hidden><a id="camera-qr" class="bt-qr" aria-label="QR untuk memasangkan kamera device"></a><p class="ci-note muted" id="camera-url"></p></div>
+    </section>
     <label class="bt-pick js-venue"><span>Kamera scan QR</span><select class="js-sel" data-cam="scan"></select></label>
     <label class="check"><input type="checkbox" id="mirror"><span><b>Mirror</b></span></label>
     <div class="js-venue bt-set-g">
@@ -185,7 +198,7 @@
 </dialog>
 <div class="toast" id="toast" role="status"></div>
 
-<script src="vendor/qrcode.js?v=316cd6d9c8"></script>
+<script src="vendor/qrcode.js?v=c51f74bb1c"></script>
 <script src="photobooth-frames.js"></script>
 <script src="photobooth.js"></script>
 </body>

@@ -30,8 +30,8 @@ vite.config.ts         Vite + plugin Cloudflare, publicDir = public
 ## Jalankan di komputer
 
 ```bash
-npm install
-npm run dev        # cf dev → http://localhost:5173 (atau port yang ditampilkan)
+bun install
+bun run dev        # cf dev → http://localhost:5173 (atau port yang ditampilkan)
 ```
 
 KV disimulasikan secara lokal, jadi alur RSVP bisa dites penuh.
@@ -39,22 +39,22 @@ KV disimulasikan secara lokal, jadi alur RSVP bisa dites penuh.
 ## Deploy
 
 ```bash
-npm install --global cf     # sekali saja, butuh Node 22.18+
-cf auth login
-npm run deploy              # cap versi (stamp-version.mjs) lalu cf deploy
+bun install                 # sekali saja
+bunx cf auth login
+bun run deploy              # cap versi (stamp-version.mjs) lalu cf deploy
 ```
 
-**Update otomatis di HP.** `npm run deploy` menjalankan `scripts/stamp-version.mjs` dulu: hash isi `index.html`, `styles.css`, `app.js` dan vendor dijadikan build id, ditulis ke `?v=` pada tag di `index.html` dan ke `public/version.json`. HP yang sudah membuka halaman mengecek `/version.json` saat tab kembali tampil, dari bfcache, saat online lagi, dan 3 detik setelah load. Kalau beda, halaman reload sendiri (sekali per versi, dan dilewati selama ada kolom yang sedang terisi). `public/_headers` membuat `index.html` selalu divalidasi ulang dan `version.json` tidak di-cache. Selalu deploy lewat `npm run deploy`, bukan `cf deploy` langsung, supaya cap versinya ikut diperbarui.
+**Update otomatis di HP.** `bun run deploy` menjalankan `scripts/stamp-version.mjs` dulu: hash isi `index.html`, `styles.css`, `app.js` dan vendor dijadikan build id, ditulis ke `?v=` pada tag di `index.html` dan ke `public/version.json`. HP yang sudah membuka halaman mengecek `/version.json` saat tab kembali tampil, dari bfcache, saat online lagi, dan 3 detik setelah load. Kalau beda, halaman reload sendiri (sekali per versi, dan dilewati selama ada kolom yang sedang terisi). `public/_headers` membuat `index.html` selalu divalidasi ulang dan `version.json` tidak di-cache. Selalu deploy lewat `bun run deploy`, bukan `cf deploy` langsung, supaya cap versinya ikut diperbarui.
 
 Namespace KV `RSVP` dibuat otomatis waktu deploy pertama. Hasilnya ada di `https://ikobasik-2026.<subdomain>.workers.dev`. Untuk domain sendiri, tambahkan `domains` di `cloudflare.config.ts`.
 
 ### Admin mode
 
-Setelah `npm run deploy`, pasang secret `ADMIN_KEY` dengan `cf` (pilih kunci yang panjang dan acak). Ketik kuncinya lewat prompt supaya tidak tersimpan di history shell:
+Setelah `bun run deploy`, pasang secret `ADMIN_KEY` dengan `cf` (pilih kunci yang panjang dan acak). Ketik kuncinya lewat prompt supaya tidak tersimpan di history shell:
 
 ```bash
 read -rsp "ADMIN_KEY: " K; echo
-cf workers secrets update ADMIN_KEY --worker ikobasik-2026 --type secret_text --text "$K"
+bunx cf workers secrets update ADMIN_KEY --worker ikobasik-2026 --type secret_text --text "$K"
 unset K
 ```
 
@@ -96,13 +96,13 @@ Tamu cukup mengetuk day pass di web supaya QR tampil besar.
 
 ```bash
 read -rsp "DOOR_KEY: " K; echo
-cf workers secrets update DOOR_KEY --worker ikobasik-2026 --type secret_text --text "$K"
+bunx cf workers secrets update DOOR_KEY --worker ikobasik-2026 --type secret_text --text "$K"
 unset K
 ```
 
 Nomor **dan** nama di QR harus cocok dengan RSVP. QR tidak ditandatangani, jadi orang yang tahu nama dan nomor pass tamu lain bisa membuat QR yang sama; yang masuk duluan yang tercatat. Menghapus RSVP juga menghapus check-in-nya.
 
-Di `npm run dev` admin, check-in, dan photobooth tidak butuh kunci (di form kunci, isi apa saja). Ini hanya berlaku di dev server: `DEV` di `src/admin.js` diisi Vite waktu build dan selalu `false` di hasil deploy.
+Di `bun run dev` admin, check-in, dan photobooth tidak butuh kunci (di form kunci, isi apa saja). Ini hanya berlaku di dev server: `DEV` di `src/admin.js` diisi Vite waktu build dan selalu `false` di hasil deploy.
 
 ### Photobooth
 
@@ -113,13 +113,17 @@ Buka `https://<domain>/#photobooth` di laptop atau tablet booth, lalu masukkan k
 3. Tamu punya 3 menit untuk pilih frame dan 5 menit untuk foto (`FRAME_MS` dan `PHOTO_MS` di `src/booth.js`). Sebelum foto pertama, tombol ikon **Ganti frame** (di bawah tombol lihat penuh, dengan keterangan sebentar saat pertama muncul) membuka lagi pilihan frame dengan sisa waktunya (minimal 60 detik). Setelah tiap foto tamu memilih **Lanjut** atau **Ulang**, dan foto mana pun masih bisa diulang sebelum **Selesai**. Kalau waktu habis, slot kosong diisi foto yang sudah ada; kalau belum ada foto sama sekali, sesinya tidak terpakai. Setelah foto diambil, posisinya bisa digeser, di-zoom (tombol, scroll, atau pinch), dan di-reset; tombol itu baru muncul setelah ada foto. **Batalkan** (sekali ketuk, tanpa konfirmasi) menghapus foto sesi itu dan pass bisa dipakai lagi. Hitung mundur sebelum tiap foto (1 sampai 10 detik, awalnya 5) diatur dari admin mode, di kolom hitung mundur photobooth; klip live selalu 3 detik terakhir hitungan ditambah 2 detik sesudahnya. Spasi menekan tombol utama (Mulai sesi, Pakai frame ini, shutter, Lanjut) dan Enter menekan Ulang. Foto digeser dengan satu jari; dua jari menggeser, zoom, dan memutar sekaligus mengikuti jari. Foto mentah disimpan 3:2 seperti DSLR.
 4. QR di layar hasil membuka foto tamu itu di galeri.
 
+**Controller device (disembunyikan sementara).** Kartu **Controller device** di Pengaturan untuk sementara tidak ditampilkan: `<section class="js-venue bt-ctl" hidden>` di `public/photobooth.html`, hapus atribut `hidden` untuk memunculkannya lagi. Kalau dipakai: login booth di laptop venue, tampilkan QR controller, scan dengan HP/tablet, lalu di laptop tekan **Mirror layar** dan pilih tab booth ini. Device membuka `/admin/photobooth` yang isinya hanya layar booth yang di-mirror (WebRTC), tanpa tombol apa pun; sentuhan dan usapan di device diteruskan ke laptop, jadi tamu mengoperasikan booth dari device sementara kamera dan penyimpanan tetap di laptop. Mirror perlu dimulai ulang kalau tab laptop di-reload. Kedua perangkat memerlukan internet, dan mirror bisa gagal kalau jaringan venue tidak mengizinkan koneksi WebRTC antarperangkat.
+
+**Kamera device.** Device apa pun (HP/tablet lain) bisa jadi kamera foto untuk `/photobooth`: di booth pilih **Pengaturan → Kamera device → Buat QR pairing** (sekaligus memilih **Kamera device** pada *Kamera foto*), lalu scan QR itu dengan device kamera. Device kamera membuka `/camera`: layar penuh kamera dengan tombol ikon ganti kamera (depan/belakang/ultra), EV, white balance (suhu dan tint), putar 90°, penuhi layar, dan berhenti; ketuk gambarnya untuk menyembunyikan tombol. Kamera diminta pada mode 4:3 terbesar, dan selama tidak diputar atau diberi EV/WB video dikirim apa adanya pada resolusi kamera; setelah diputar atau dinilai ulang warnanya, frame digambar ulang di device (sisi terpanjang 1920 px) lalu dikirim lewat WebRTC. EV memakai pengaturan exposure kamera kalau tersedia, kalau tidak (dan untuk white balance) digambar di device. Booth menerima stream itu sebagai kamera foto untuk preview, capture, dan live clip, sementara sesi dan penyimpanan tetap di booth. Device kamera harus tetap membuka halaman itu dan layarnya tidak boleh terkunci; ia melaporkan statusnya (tersambung/terputus) ke Pengaturan booth. Keduanya memerlukan internet dan koneksi WebRTC antarperangkat.
+
 Timer dihitung server. Kalau halaman ter-reload, scan pass yang sama untuk melanjutkan. Foto disimpan dulu di browser booth dan baru dihapus setelah terupload, jadi aman kalau internet putus. Jangan pakai mode incognito dan jangan hapus data browser sebelum Pengaturan menulis semua foto sudah terupload. Mulai sesi (scan) tetap butuh internet.
 
 **Pengaturan → Sesi tamu** (minta kunci admin): **Hapus foto** (permanen, juga dari R2).
 
 JPG hasilnya sudah membawa ukuran cetak: strip 2×6 inci atau 4R (4×6 inci). Cetak di ukuran asli (100%).
 
-**Galeri** ada di `https://<domain>/#galeri`. Daftarnya hanya untuk tamu dengan nama dan nomor pass yang cocok; HP yang dipakai RSVP langsung masuk. Link dari QR membuka satu sesi tanpa login. Yang bisa disimpan: hasil dengan frame (versi live dan JPG), slideshow foto tanpa frame (GIF), tiap foto tanpa frame (JPG, utuh seperti dari kamera atau galeri, tidak dipotong), atau semuanya sekaligus lewat **Simpan semua**. Live hanya untuk hasil dengan frame: video 5 detik dengan frame bergerak. Slideshow memutar semua foto mentah bergantian, 0,8 detik per foto. Keduanya MP4 di Chrome dan Safari. Versi live diprioritaskan dan ditargetkan selesai dalam kurang dari semenit; jika encoder terlalu lambat, photobooth beralih ke rekaman realtime. Slideshow dibuat setelahnya. Browser yang tidak bisa menulis MP4 membuat WebM, yang tidak bisa disimpan ke Foto di iPhone.
+**Galeri** ada di `https://<domain>/#galeri`. Daftarnya hanya untuk tamu dengan nama dan nomor pass yang cocok; HP yang dipakai RSVP langsung masuk. Link dari QR membuka satu sesi tanpa login. Di admin ada centang **Buka kunci galeri photobooth**: kalau aktif, siapa pun yang membuka `/galeri` langsung melihat semua sesi tanpa mengisi nama dan nomor pass (foto photobooth remote yang belum disetujui tetap tidak tampil, dan login lagi terkunci begitu centangnya dilepas). Yang bisa disimpan: hasil dengan frame (versi live dan JPG), slideshow foto tanpa frame (GIF), tiap foto tanpa frame (JPG, utuh seperti dari kamera atau galeri, tidak dipotong), atau semuanya sekaligus lewat **Simpan semua**. Live hanya untuk hasil dengan frame: video 5 detik dengan frame bergerak. Slideshow memutar semua foto mentah bergantian, 0,8 detik per foto. Keduanya MP4 di Chrome dan Safari. Versi live diprioritaskan dan ditargetkan selesai dalam kurang dari semenit; jika encoder terlalu lambat, photobooth beralih ke rekaman realtime. Slideshow dibuat setelahnya. Browser yang tidak bisa menulis MP4 membuat WebM, yang tidak bisa disimpan ke Foto di iPhone.
 
 **Photobooth remote** untuk yang gak hadir (tidak perlu RSVP): bagikan `https://<domain>/remote`. Pembeli bayar per sesi ke QRIS photobooth (`public/assets/qris-remote.jpg`, bukan QRIS HTM), isi nama, upload bukti, lalu foto sendiri pakai kamera HP, tanpa timer (tidak ada jam di layar; server baru menutup sesi yang ditinggalkan setelah 24 jam, `REMOTE_MS`). Harganya di admin, **Photobooth remote, harga per sesi** (bawaan Rp10.000, 0 = tutup). Bukti dicek AI lebih ketat dari bukti HTM: nominal minimal harga sesi, penerimanya harus QRIS photobooth (BINTANG AZHAR, NMID ID1026520801998, `BOOTH_PAYEE` di `src/verify.js`), dan tanggalnya Desember 2026. Satu gambar bukti hanya berlaku untuk satu sesi. Sesi langsung bisa dipakai dan fotonya langsung bisa disimpan pembeli, tapi baru masuk galeri bersama setelah panitia menyetujui di admin, bagian **Photobooth remote** (cocokkan dengan mutasi QRIS). **Tolak** menghapus fotonya. Nomornya R01, R02, … dan tercetak di frame menggantikan nomor pass. Kalau sesi ditutup sebelum ada foto atau dibatalkan, tiketnya masih bisa dipakai. Kode voucher (diatur di admin, bagian Photobooth remote) memberi sesi gratis tanpa bayar dan tanpa persetujuan, bisa dipakai berkali-kali; `B1NTANG` ada sampai daftarnya pertama kali diubah. Di layar potret ada tombol ikon galeri untuk memakai foto dari HP sebagai ganti kamera: foto disimpan utuh (tidak dipotong, sisi terpanjang maksimal 3200 px) dan mengisi slot kosong, tanpa versi live (live-nya foto diam). Pembeli remote tidak punya akses ke galeri bersama: fotonya dibuka lewat tautan `/galeri#<id sesi>` (id acak, ada di layar hasil dengan tombol **Salin tautan fotoku**) atau lewat HP yang dipakai membeli. Nomor R01 dan nama bukan login. Percobaan login galeri dibatasi 20 per menit per IP (`CHECK_LIMIT`).
 
@@ -127,7 +131,7 @@ JPG hasilnya sudah membawa ukuran cetak: strip 2×6 inci atau 4R (4×6 inci). Ce
 
 ```bash
 read -rsp "PAYKITA_KEY: " K; echo
-cf workers secrets update PAYKITA_KEY --worker ikobasik-2026 --type secret_text --text "$K"
+bunx cf workers secrets update PAYKITA_KEY --worker ikobasik-2026 --type secret_text --text "$K"
 ```
 
 File disimpan di bucket R2 `ikobasik-2026-photos`, folder per sesi. Di dev server bucket, galeri, dan daftar sesinya lokal, QR day pass asli mana pun diterima, dan satu pass bisa dipakai berkali-kali.

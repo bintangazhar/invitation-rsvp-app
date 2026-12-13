@@ -26,7 +26,7 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png?v=1">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@400;500;700;900&family=Space+Grotesk:wght@400;500;600;700&family=Silkscreen&display=swap">
-<link rel="stylesheet" href="styles.css?v=316cd6d9c8">
+<link rel="stylesheet" href="styles.css?v=c51f74bb1c">
 <script>/* set theme before paint */(function(){var t=localStorage.getItem('ikb-theme');if(t!=='light'&&t!=='dark')t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.dataset.theme=t})();</script>
 </head>
 <body>
@@ -227,6 +227,7 @@
               <div class="field"><label class="pix muted" for="mg-booth">Photobooth remote, harga per sesi (rupiah, 0 = tutup)</label><input id="mg-booth" type="number" inputmode="numeric" min="0" max="10000000" step="1000" placeholder="10000"></div>
               <div class="field"><label class="pix muted" for="mg-cd">Photobooth, hitung mundur sebelum foto (detik, 1 sampai 10)</label><input id="mg-cd" type="number" inputmode="numeric" min="1" max="10" step="1" placeholder="5"></div>
               <label class="check"><input id="mg-need" type="checkbox"><span><b>Wajib upload bukti bayar</b><small>RSVP baru tidak bisa dikirim tanpa bukti. Kalau tidak dicentang, RSVP tetap masuk tapi day pass terkunci sampai bukti di-upload. Tidak berlaku kalau HTM 0.</small></span></label>
+              <label class="check"><input id="mg-galeri" type="checkbox"><span><b>Buka kunci galeri photobooth</b><small>Kalau dicentang, siapa pun yang membuka /galeri langsung melihat semua foto tanpa nama dan nomor pass. Foto photobooth remote yang belum disetujui tetap tidak tampil.</small></span></label>
             </div>
           </div>
           <button class="btn alt" type="submit" style="margin-top:20px" id="mg-save">Simpan</button>
@@ -275,7 +276,7 @@
         </div>
         <div class="guests" style="margin-top:28px">
           <div style="display:flex;justify-content:space-between;align-items:center"><h2>Perangkat photobooth</h2><span class="tag" id="dv-count">0</span></div>
-          <p class="ci-note muted" style="margin-top:8px">Pasangkan iPhone, tablet, atau laptop jadi booth operator tanpa mengetik kunci admin: buka <a href="/photobooth.html" id="dv-link">/photobooth.html</a> di perangkat itu, lalu masukkan kode pairing.</p>
+          <p class="ci-note muted" style="margin-top:8px">Pasangkan laptop booth tanpa mengetik kunci admin: buka <a href="/photobooth.html" id="dv-link">/photobooth.html</a> di laptop. Setelah kamera siap, buat QR controller dari Pengaturan; device scan QR itu dan membuka rute <code>/admin/photobooth</code>. Di laptop tekan Mirror layar agar tampilan booth tampil di device, bisa diketuk untuk mengontrol sesi, dan tombol Scan QR pass di device bisa dipakai untuk scan access pass. Kamera foto juga bisa berasal dari device lain: di Pengaturan booth pilih Kamera foto “Kamera device”, buat QR pairing kamera, dan scan dengan device yang kameranya dipakai (device itu membuka <code>/camera</code>).</p>
           <div class="field dv-add"><label class="pix muted" for="dv-name">Nama perangkat</label><div class="dv-row"><input id="dv-name" maxlength="40" autocomplete="off" spellcheck="false" placeholder="mis. iPad meja depan"><button type="button" class="pill" id="dv-add">Buat kode</button></div></div>
           <div class="dv-code" id="dv-box" hidden><b class="pix" id="dv-code"></b><p class="ci-note muted" id="dv-code-t"></p></div>
           <ul id="dv-list" class="mg-list" style="margin-bottom:16px"></ul>
@@ -443,7 +444,7 @@
   <form method="dialog"><button class="btn alt">Tutup</button></form>
 </dialog>
 <div class="toast" id="toast" role="status"></div>
-<script src="vendor/qrcode.js?v=316cd6d9c8"></script>
-<script src="app.js?v=316cd6d9c8"></script>
+<script src="vendor/qrcode.js?v=c51f74bb1c"></script>
+<script src="app.js?v=c51f74bb1c"></script>
 </body>
 </html>

@@ -749,7 +749,7 @@
     $('#ci-back').dataset.go = door ? 'invite' : 'admin'; $('#ci-back').setAttribute('aria-label', door ? 'Kembali ke undangan' : 'Kembali ke admin');
     $('#ci-ql').textContent = door ? 'Cari nama atau no. pass' : 'Cari nama, no. pass, atau no. HP';
     $('#pv-d').placeholder = previewDesc; pvFill(preview); qsFill(qris); if (!rdDirty) rdFill(rundown);
-    $('#mg-venue').value = config.venue; $('#mg-htm').value = config.htm; $('#mg-need').checked = !!config.needProof; $('#mg-booth').value = config.boothPrice ?? 0; $('#mg-cd').value = config.countdown ?? 5;
+    $('#mg-venue').value = config.venue; $('#mg-htm').value = config.htm; $('#mg-need').checked = !!config.needProof; $('#mg-booth').value = config.boothPrice ?? 0; $('#mg-cd').value = config.countdown ?? 5; $('#mg-galeri').checked = !!config.galleryOpen;
     $('#mg-date').value = config.start.slice(0, 10); $('#mg-time').value = time12(config.start.slice(11, 16));
     $('#mg-dl').value = config.deadline; $('#mg-dress').value = config.dresscode; $('#mg-outfit').value = (config.outfit || []).join(', ');
     adHtm = config.htm; adList();
@@ -835,7 +835,7 @@
       const htm = $('#mg-htm').value.trim(), date = $('#mg-date').value, time = parseTime($('#mg-time').value);
       if (!date || !time) { toast(date && $('#mg-time').value.trim() ? 'Jam belum benar, contoh: 16.00' : 'Isi tanggal dan jam dulu'); btn.disabled = false; return; }
       const cfg = await api('/api/admin/config', 'PUT', { venue: $('#mg-venue').value, htm: htm === '' ? 0 : Number(htm),
-        start: `${date}T${time}`, deadline: $('#mg-dl').value, dresscode: $('#mg-dress').value, outfit: $('#mg-outfit').value, needProof: $('#mg-need').checked, boothPrice: Number($('#mg-booth').value.trim() || 0), countdown: Number($('#mg-cd').value.trim() || 5) });
+        start: `${date}T${time}`, deadline: $('#mg-dl').value, dresscode: $('#mg-dress').value, outfit: $('#mg-outfit').value, needProof: $('#mg-need').checked, boothPrice: Number($('#mg-booth').value.trim() || 0), countdown: Number($('#mg-cd').value.trim() || 5), galleryOpen: $('#mg-galeri').checked });
       applyConfig(cfg); $('#pv-d').placeholder = cfg.previewDesc; pvShow(); toast('Tersimpan');
     } catch (x) { if (x.status === 401) { adState(false); setKey(''); } toast(x.message); }
     btn.disabled = false;

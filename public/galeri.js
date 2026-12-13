@@ -12,14 +12,17 @@
   /* the list */
   const remoteKey = () => { try { return localStorage.getItem('ikb-booth-remote'); } catch { return null; } }; // a ticket of the photobooth remote (photobooth.js)
   const pass = () => read('ikb-galeri') || read('ikb-rsvp') || (remoteKey() && { key: remoteKey() }); // a guest who made the RSVP on this phone is let in without typing anything
+  let openGallery = false; // the committee can unlock the whole gallery in the admin (config.galleryOpen): then no pass is needed
+  const isOpen = async () => { try { const r = await fetch('/api/config'); return r.ok && !!(await r.json()).galleryOpen; } catch { return false; } };
   async function load() {
     const p = pass();
-    if (!p) { $('#login').hidden = false; return; }
+    if (!p) openGallery = await isOpen();
+    if (!p && !openGallery) { $('#login').hidden = false; return; }
     if (!list.length) $('#msg').textContent = 'Memuat foto…';
     let r, data = {};
-    try { r = await fetch('/api/galeri', { method: 'POST', body: JSON.stringify(p.key ? { key: p.key } : { no: Number(p.no), name: p.name }) }); data = await r.json(); } catch {}
+    try { r = await fetch('/api/galeri', { method: 'POST', body: JSON.stringify(p ? p.key ? { key: p.key } : { no: Number(p.no), name: p.name } : {}) }); data = await r.json(); } catch {}
     if (!r || r.status >= 500) { $('#msg').textContent = 'Galeri gagal dimuat. Cek internetmu, lalu muat ulang halaman ini.'; return; }
-    if (!r.ok) { try { localStorage.removeItem(p.key ? 'ikb-booth-remote' : 'ikb-galeri'); } catch {} $('#msg').textContent = ''; $('#login').hidden = false; if (typed) $('#err').textContent = data.error; return; }
+    if (!r.ok) { try { localStorage.removeItem(p?.key ? 'ikb-booth-remote' : 'ikb-galeri'); } catch {} $('#msg').textContent = ''; $('#login').hidden = false; if (typed) $('#err').textContent = data.error; return; }
     $('#login').hidden = true; list = data.sessions;
     $('#count').textContent = list.length ? `${list.length} sesi` : '';
     $('#msg').textContent = list.length ? '' : 'Belum ada foto. Galeri ini terisi begitu photobooth mulai dipakai.';
@@ -36,7 +39,7 @@
   $('#grid').addEventListener('click', e => { const b = e.target.closest('.gl-c'); if (b) location.hash = b.dataset.id; });
   // the list is fetched again when the page comes back to the front, and every minute: new sessions appear, deleted ones go
   addEventListener('visibilitychange', () => { if (!document.hidden && !$('#view').open) load(); });
-  setInterval(() => { if (!document.hidden && !$('#view').open && pass()) load(); }, 60_000);
+  setInterval(() => { if (!document.hidden && !$('#view').open && (pass() || openGallery)) load(); }, 60_000);
   $('#grid').addEventListener('error', e => { if (e.target.tagName === 'IMG') e.target.closest('li')?.remove(); }, true); // deleted in the meantime
 
   /* one session */

@@ -27,6 +27,12 @@ export default {
     if (url.pathname.startsWith('/api/og/')) return getOgImage(env, url.pathname);
     if (url.pathname === '/') return servePage(request, env);
     if (url.pathname === '/remote') return Response.redirect(url.origin + '/photobooth?remote', 302); // photobooth remote, src/booth.js
+    if (url.pathname === '/admin/photobooth' || url.pathname === '/admin/photobooth/') {
+      const asset = new URL('/booth-controller', url); return env.ASSETS.fetch(new Request(asset, request));
+    }
+    if (url.pathname === '/camera' || url.pathname === '/camera/') {
+      const asset = new URL('/camera-device', url); return env.ASSETS.fetch(new Request(asset, request));
+    }
     // everything else is a static file from public/
     return env.ASSETS.fetch(request);
   },

@@ -30,6 +30,154 @@
     return data;
   };
 
+  // The laptop remains the booth/camera host. The controller device mirrors this tab (WebRTC below) and can also send a scanned pass here.
+  let controllerAck = 0, controllerBusy = false;
+  const controllerState = () => {
+    const shootAction = !$('#shutter').hidden ? 'shoot' : !$('#go').hidden ? 'start-shoot' : '';
+    return { screen, name: ses?.name || '', no: ses?.no || '', frame: frame?.id || '', result: screen === 'done' ? $('#qr').href : '', actions: screen === 'frame' ? ['frame-next', 'use-frame', 'cancel'] : screen === 'shoot' ? [shootAction, ...(!$('#redo').hidden ? ['redo'] : []), ...(!$('#finish').hidden ? ['finish'] : []), 'cancel'].filter(Boolean) : [] };
+  };
+  const handleController = async c => {
+    if (c.action === 'scan') return onPass(c.code);
+    if (c.action === 'frame-next' && screen === 'frame') { const bs = $$('.bt-f'), at = bs.findIndex(b => b.getAttribute('aria-checked') === 'true'); bs[(at + 1) % bs.length]?.click(); }
+    if (c.action === 'use-frame' && screen === 'frame') $('#use-frame').click();
+    if (c.action === 'start-shoot' && screen === 'shoot') $('#go').click();
+    if (c.action === 'shoot' && screen === 'shoot') $('#shutter').click();
+    if (c.action === 'next' && screen === 'shoot') $('#next').click();
+    if (c.action === 'redo' && screen === 'shoot') $('#redo').click();
+    if (c.action === 'finish' && screen === 'shoot') $('#finish').click();
+    if (c.action === 'cancel' && (screen === 'frame' || screen === 'shoot')) { $('#cancel').click(); $('#quit-yes').click(); }
+  };
+  // mirror: this tab is shared over WebRTC; touches on the other device come back over a data channel and are replayed here as pointer events, so taps, drags and pinches behave like on this screen
+  const ICE = { iceServers: [{ urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302'] }] };
+  let rtc = null;
+  const gathered = pc => new Promise(ok => {
+    if (pc.iceGatheringState === 'complete') return ok(); const t = setTimeout(ok, 3500);
+    pc.addEventListener('icegatheringstatechange', () => { if (pc.iceGatheringState === 'complete') { clearTimeout(t); ok(); } });
+  });
+  const replay = ({ t, id, x, y }) => {
+    if (!['d', 'm', 'u'].includes(t) || !(x >= 0 && x <= 1 && y >= 0 && y <= 1)) return;
+    const cx = x * innerWidth, cy = y * innerHeight, el = document.elementFromPoint(cx, cy);
+    if (!el) return;
+    const init = { bubbles: true, cancelable: true, clientX: cx, clientY: cy, view: window, pointerId: Number(id) || 1, isPrimary: (Number(id) || 1) === 1, pointerType: 'touch', button: 0, buttons: t === 'u' ? 0 : 1 };
+    el.dispatchEvent(new PointerEvent({ d: 'pointerdown', m: 'pointermove', u: 'pointerup' }[t], init));
+    el.dispatchEvent(new MouseEvent({ d: 'mousedown', m: 'mousemove', u: 'mouseup' }[t], init));
+    if (t === 'u') el.dispatchEvent(new MouseEvent('click', init));
+  };
+  const mirrorBtn = () => $('#controller-mirror');
+  async function startMirror() {
+    const id = store.get('controller-room'); if (!id) return toast('Tampilkan QR controller dulu');
+    let stream; try { stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 20 }, audio: false, preferCurrentTab: true, selfBrowserSurface: 'include', surfaceSwitching: 'exclude' }); } catch { return toast('Mirror dibatalkan. Coba lagi, lalu pilih tab booth ini'); }
+    if ($('#set').open) $('#set').close(); // the guest sees the booth, not this settings page
+    rtc?.close(); const pc = rtc = new RTCPeerConnection(ICE), n = Date.now(), btn = mirrorBtn();
+    stream.getTracks().forEach(t => { pc.addTrack(t, stream); t.addEventListener('ended', () => pc.close()); });
+    const ch = pc.createDataChannel('ctl'); ch.onmessage = e => { try { replay(JSON.parse(e.data)); } catch {} };
+    pc.onconnectionstatechange = () => {
+      const st = pc.connectionState;
+      if (st === 'failed' || st === 'closed') { stream.getTracks().forEach(t => t.stop()); if (rtc === pc) { rtc = null; btn.textContent = 'Mirror layar'; } return; }
+      if (rtc !== pc) return;
+      btn.textContent = st === 'connected' ? 'Mirror aktif · hentikan' : st === 'disconnected' ? 'Terputus, menyambung…' : 'Menyambung…';
+      if (st === 'connected') toast('Mirror ke device aktif');
+    };
+    btn.textContent = 'Menunggu device…';
+    try {
+      await pc.setLocalDescription(await pc.createOffer()); await gathered(pc);
+      await call(`control/host-signal?id=${encodeURIComponent(id)}`, { body: { data: { n, sdp: pc.localDescription.sdp } } });
+      for (let i = 0; i < 150 && rtc === pc; i++) {
+        const { peer } = await call(`control/host-signal?id=${encodeURIComponent(id)}`, { body: {} });
+        if (peer?.n === n && peer.sdp) { await pc.setRemoteDescription({ type: 'answer', sdp: peer.sdp }); return; }
+        await new Promise(r => setTimeout(r, 1200));
+      }
+      if (rtc === pc) { pc.close(); toast('Device tidak menjawab, coba lagi'); }
+    } catch (e) { pc.close(); btn.textContent = 'Mirror layar'; toast(e.status ? e.message : 'Mirror gagal, coba lagi'); }
+  }
+  $('#controller-mirror').addEventListener('click', () => { if (rtc && !['closed', 'failed'].includes(rtc.connectionState)) rtc.close(); else startMirror(); });
+  async function controllerLoop() {
+    const id = store.get('controller-room'); if (!id || REMOTE || !store.get('token') || controllerBusy) return;
+    controllerBusy = true;
+    try {
+      const result = await call(`control/host?id=${encodeURIComponent(id)}`, { method: 'POST', body: { state: controllerState(), preview: '', ack: controllerAck } });
+      for (const c of result.commands || []) { if (c.id <= controllerAck) continue; await handleController(c); controllerAck = c.id; }
+    } catch (e) { if (e.status === 404) { store.set('controller-room', null); store.set('controller-secret', null); } }
+    finally { controllerBusy = false; setTimeout(controllerLoop, 1800); }
+  }
+  $('#controller-create').addEventListener('click', async () => {
+    try {
+      const { id, secret } = await call('control/create'); store.set('controller-room', id); store.set('controller-secret', secret); controllerAck = 0;
+      const link = `${location.origin}/admin/photobooth#${id}.${secret}`, qr = qrcode(0, 'M'); qr.addData(link); qr.make();
+      $('#controller-qr').href = link; $('#controller-qr').innerHTML = qr.createSvgTag({ cellSize: 4, margin: 0, scalable: true }); $('#controller-url').textContent = link; $('#controller-box').hidden = false;
+      controllerLoop();
+    } catch (e) { toast(e.status ? e.message : 'Gagal membuat controller'); }
+  });
+
+  // remote camera: another device paired over QR publishes its camera (WebRTC) and replaces the local 'shot' camera while selected; the pictures still live here
+  let remoteStream = null, remotePc = null, camSeenN = null, camBusy = false, camDeviceState = {};
+  const remoteWanted = () => !REMOTE && store.get('cam-shot') === 'remote';
+  const camSay = () => {
+    const el = $('#camera-status'); if (!el) return;
+    const vel = ['#v-shot', '#v-test', '#v-ready'].map(s => $(s)).find(v => v.videoWidth);
+    const size = vel ? `${vel.videoWidth}×${vel.videoHeight}` : (camDeviceState.w ? `${camDeviceState.w}×${camDeviceState.h}` : '');
+    if (remoteStream && remotePc?.connectionState === 'connected') el.textContent = `Kamera device tersambung${size ? ' (' + size + ')' : ''}.` + (camDeviceState.label ? ` ${camDeviceState.label}` : '');
+    else if (!store.get('camera-room')) el.textContent = remoteWanted() ? 'Kamera device dipilih, tapi belum dipasangkan. Buat QR pairing lalu scan dengan device kamera.' : 'Belum dipasangkan. Buat QR pairing, lalu scan dengan device kamera.';
+    else if (camDeviceState.link === 'connecting') el.textContent = 'Device kamera membuka kamera…';
+    else if (camDeviceState.link === 'connected') el.textContent = `Kamera device tersambung${size ? ' (' + size + ')' : ''}.`;
+    else if (camDeviceState.link === 'disconnected') el.textContent = 'Kamera device terputus sesaat, menyambung lagi…';
+    else if (['failed', 'off'].includes(camDeviceState.link)) el.textContent = 'Kamera device tidak tersambung. Di device kamera tekan Mulai kamera lagi.';
+    else el.textContent = 'Menunggu device kamera membuka QR pairing…';
+  };
+  function answerCamera(offer) {
+    remotePc?.close();
+    const p = remotePc = new RTCPeerConnection(ICE);
+    p.ontrack = e => {
+      if (p !== remotePc) return;
+      remoteStream = e.streams[0];
+      e.track.onended = () => {
+        if (p !== remotePc) return;
+        const was = remoteStream; remoteStream = null;
+        if (was && stream === was) stopCam();
+        toast('Kamera device terputus');
+        if (remoteWanted() && (screen === 'frame' || screen === 'shoot' || screen === 'ready' || $('#set').open)) openHere();
+        camSay();
+      };
+      if (camDeviceState.facing === 'user') setMirror(true); else if (camDeviceState.facing === 'environment') setMirror(false);
+      if (remoteWanted()) openHere();
+      camSay();
+    };
+    p.onconnectionstatechange = () => {
+      if (p !== remotePc) return;
+      if (['failed', 'closed'].includes(p.connectionState)) { const was = remoteStream; remoteStream = null; if (was && stream === was) stopCam(); }
+      camSay();
+    };
+    return (async () => {
+      await p.setRemoteDescription({ type: 'offer', sdp: offer.sdp });
+      await p.setLocalDescription(await p.createAnswer());
+      await gathered(p);
+      if (p !== remotePc) return;
+      await call(`camera/host-signal?id=${encodeURIComponent(store.get('camera-room'))}`, { body: { data: { n: offer.n, sdp: p.localDescription.sdp } } });
+    })();
+  }
+  async function cameraLoop() {
+    const id = store.get('camera-room'); if (!id || REMOTE || !store.get('token') || camBusy) return;
+    camBusy = true;
+    try {
+      const r = await call(`camera/host-signal?id=${encodeURIComponent(id)}`, { body: {} });
+      camDeviceState = r.state || {};
+      if (r.peer?.sdp && r.peer.n !== camSeenN) { camSeenN = r.peer.n; answerCamera(r.peer).catch(() => {}); }
+    } catch (e) { if (e.status === 404) { store.set('camera-room', null); store.set('camera-secret', null); camDeviceState = {}; } }
+    finally { camBusy = false; camSay(); if (store.get('camera-room')) setTimeout(cameraLoop, 1800); }
+  }
+  function showCameraQr(id, secret) {
+    const link = `${location.origin}/camera#${id}.${secret}`, qr = qrcode(0, 'M'); qr.addData(link); qr.make();
+    $('#camera-qr').href = link; $('#camera-qr').innerHTML = qr.createSvgTag({ cellSize: 4, margin: 0, scalable: true }); $('#camera-url').textContent = link; $('#camera-box').hidden = false;
+  }
+  $('#camera-create').addEventListener('click', async () => {
+    try {
+      const { id, secret } = await call('camera/create'); store.set('camera-room', id); store.set('camera-secret', secret); camSeenN = null; camDeviceState = {};
+      store.set('cam-shot', 'remote'); camList(); showCameraQr(id, secret); camSay(); toast('Kamera foto sekarang dari device kamera');
+      if ($('#set').open) openTest();
+      cameraLoop();
+    } catch (e) { toast(e.status ? e.message : 'Gagal membuat pairing kamera'); }
+  });
+
   /* device storage. drafts: { id, no, name, frame, until, shots, clips: [Blob|null] } of a session in progress;
      lives: { id, no, name, frame, clips, shots } whose live version still has to be made; queue: { sid, file, blob } waiting to be uploaded */
   const db = new Promise((ok, no) => {
@@ -44,7 +192,7 @@
 
   /* cameras: 'shot' takes the pictures, 'scan' reads the QR. Only one is open at a time (tablets allow no more). */
   let stream = null, camRun = 0, cams = [];
-  const stopCam = () => { camRun++; stream?.getTracks().forEach(t => t.stop()); stream = null; ['#v-scan', '#v-shot', '#v-test', '#v-ready'].forEach(v => { $(v).srcObject = null; }); };
+  const stopCam = () => { camRun++; if (stream && stream !== remoteStream) stream.getTracks().forEach(t => t.stop()); stream = null; ['#v-scan', '#v-shot', '#v-test', '#v-ready'].forEach(v => { $(v).srcObject = null; }); }; // a paired camera device's stream is only detached here, never stopped
   const mirrored = () => store.get('mirror') !== '0';
   // mirror: how the camera is shown while taking pictures (like a mirror); the pictures are saved the same way (see asShown), so the setting decides whether they come out mirrored
   const showMirror = () => {
@@ -58,7 +206,7 @@
     cams = (await navigator.mediaDevices?.enumerateDevices().catch(() => []) ?? []).filter(d => d.kind === 'videoinput' && d.deviceId);
     $$('.js-sel').forEach(sel => {
       const cur = store.get('cam-' + sel.dataset.cam) || '';
-      sel.innerHTML = '<option value="">Otomatis</option>' + cams.map((d, i) => `<option value="${esc(d.deviceId)}">${esc(d.label || 'Kamera ' + (i + 1))}</option>`).join('') + (cur && !cams.some(d => d.deviceId === cur) ? `<option value="${esc(cur)}">Tidak tersambung</option>` : '');
+      sel.innerHTML = '<option value="">Otomatis</option>' + (!REMOTE && sel.dataset.cam === 'shot' ? '<option value="remote">Kamera device (perangkat lain)</option>' : '') + cams.map((d, i) => `<option value="${esc(d.deviceId)}">${esc(d.label || 'Kamera ' + (i + 1))}</option>`).join('') + (cur && cur !== 'remote' && !cams.some(d => d.deviceId === cur) ? `<option value="${esc(cur)}">Tidak tersambung</option>` : '');
       sel.value = cur;
     });
     // Phones can expose only one camera in enumerateDevices even when facingMode
@@ -71,6 +219,17 @@
   const openCam = async (kind, video, off) => {
     stopCam();
     const run = camRun, msg = (t, again) => { if (off) { off.hidden = !t; off.querySelector('p').textContent = t; off.querySelector('button').hidden = !again; } if (t && again && (!off || screen === 'frame')) toast(t); };
+    if (kind === 'shot' && remoteWanted()) {
+      if (!remoteStream) { msg('Menunggu kamera device. Scan QR di Pengaturan → Kamera device dengan device kameranya.', true); return false; }
+      msg('Menyalakan kamera device…', false);
+      stream = remoteStream; video.srcObject = remoteStream;
+      try { await video.play(); } catch {}
+      if (run !== camRun) return false;
+      if (!video.videoWidth) await new Promise(r => { const t = setTimeout(r, 2500); video.addEventListener('loadedmetadata', () => { clearTimeout(t); r(); }, { once: true }); });
+      if (run !== camRun) return false;
+      if (!video.videoWidth) { msg('Kamera device belum mengirim gambar. Cek device kameranya, lalu coba lagi.', true); return false; }
+      camSay(); msg('', false); return true;
+    }
     msg('Menyalakan kamera…', false);
     const size = kind === 'shot' ? { width: { ideal: 1920 }, height: { ideal: 1080 } } : { width: { ideal: 1280 }, height: { ideal: 720 } };
     const want = store.get('cam-' + kind);
@@ -103,7 +262,7 @@
     if (screen === 'frame' || screen === 'shoot') return openCam('shot', $('#v-shot'), $('#shot-off'));
   };
   $$('.js-cam').forEach(b => b.addEventListener('click', openHere));
-  $$('.js-sel').forEach(sel => sel.addEventListener('change', () => { store.set('cam-' + sel.dataset.cam, sel.value || null); camList(); if (sel.dataset.cam === 'shot') openHere(); }));
+  $$('.js-sel').forEach(sel => sel.addEventListener('change', () => { store.set('cam-' + sel.dataset.cam, sel.value || null); camList(); if (sel.dataset.cam === 'shot') { camSay(); openHere(); } }));
   navigator.mediaDevices?.addEventListener?.('devicechange', () => { camList(); if (!stream && !busy) openHere(); }); // plugged back in
   let wake = null; const stayAwake = async () => { try { if (!wake || wake.released) wake = await navigator.wakeLock.request('screen'); } catch {} };
   document.addEventListener('visibilitychange', () => { if (document.hidden) wentAway = true; else { stayAwake(); makeLives(); if (!stream && !busy) openHere(); } });
@@ -315,7 +474,7 @@
     let x = e.clientX, y = e.clientY, on = false;
     const go = m => {
       if (m.pointerId !== e.pointerId) return;
-      if (!on) { if (Math.hypot(m.clientX - x, m.clientY - y) < 6) return; on = true; el.setPointerCapture(e.pointerId); }
+      if (!on) { if (Math.hypot(m.clientX - x, m.clientY - y) < 6) return; on = true; try { el.setPointerCapture(e.pointerId); } catch {} }
       act(m.clientX - x, m.clientY - y); x = m.clientX; y = m.clientY;
     };
     const end = m => { if (m.pointerId !== e.pointerId) return; el.removeEventListener('pointermove', go); el.removeEventListener('pointerup', end); el.removeEventListener('pointercancel', end); if (on) { dragged = performance.now(); moved(); } };
@@ -741,6 +900,7 @@
   $('#set').addEventListener('close', () => { staffKey = ''; $('#skey').value = ''; $('#sessions').innerHTML = ''; if (screen === 'scan') toScan(); else if (REMOTE) stopCam(); else if (screen === 'frame' || screen === 'shoot') { openHere(); if (screen === 'shoot' && frame) showCrop(); } }); // back in a session: the shoot camera again, with the mirror set there // the remote's camera stays off until the session starts
   // flip: the other side of the phone. The list is set back to "Otomatis", because a camera picked there always wins over the side
   $$('.js-flip').forEach(b => b.addEventListener('click', () => {
+    if (remoteWanted() && !b.closest('#s-scan') && !b.closest('#v-scan')) return toast('Kamera device: balik kamera dari device kameranya');
     if (busy && !answer) return; // not in the middle of a countdown
     const back = store.get('facing') !== 'environment'; store.set('facing', back ? 'environment' : 'user'); store.set('cam-shot', null); store.set('cam-scan', null); setMirror(!back);
     camList(); openHere();
@@ -976,6 +1136,7 @@
     stayAwake();
     if (REMOTE) return toScan();
     if (!store.get('token')) try { store.set('token', (await call('login', { auth: 'Bearer -' })).token); } catch { return show('login'); } // only the local dev server lets anyone in
-    toScan();
+    toScan(); controllerLoop(); cameraLoop();
+    if (store.get('camera-room') && store.get('camera-secret')) showCameraQr(store.get('camera-room'), store.get('camera-secret'));
   });
 })();

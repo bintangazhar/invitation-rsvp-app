@@ -30,5 +30,11 @@ for (const page of ['photobooth.html', 'galeri.html', '404.html']) {
   for (const f of ASSETS) own = own.replaceAll(`"${f}"`, `"${f}?v=${id}"`);
   writeFileSync(pub + page, own);
 }
+// the controller (/admin/photobooth) and camera (/camera) device pages are served from clean paths, so their asset paths keep the leading slash
+for (const page of ['booth-controller.html', 'camera-device.html']) {
+  let own = stripV(read(page));
+  for (const f of ['styles.css', 'vendor/jsqr.js']) own = own.replaceAll(`"/${f}"`, `"/${f}?v=${id}"`);
+  writeFileSync(pub + page, own);
+}
 writeFileSync(pub + 'version.json', JSON.stringify({ v: id }) + '\n');
 console.log('build id', id);

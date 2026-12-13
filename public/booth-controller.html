@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="id" data-theme="dark" data-hue="pink">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex">
+<title>Controller photobooth · IKOBASIK</title><meta name="theme-color" content="#000000">
+<link rel="stylesheet" href="/styles.css?v=c51f74bb1c">
+<style>
+/* the device is only a screen: the booth tab is mirrored here and taps are sent back */
+html,body{height:100%}
+body{margin:0;background:#000;overflow:hidden;-webkit-user-select:none;user-select:none}
+#mirror{position:fixed;inset:0;background:#000;touch-action:none;overflow:hidden}
+#screen{display:block;width:100%;height:100%;object-fit:contain;touch-action:none;background:#000}
+.mstatus{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:6;max-width:min(86vw,420px);text-align:center;background:#0c0a11d9;border:1px solid #ffffff1f;color:#fff;padding:10px 16px;border-radius:999px;font-size:13.5px;line-height:1.45;transition:opacity .25s}
+.mstatus[hidden]{display:none}
+</style>
+</head>
+<body>
+<div id="mirror"><video id="screen" playsinline autoplay muted aria-label="Layar booth"></video><div class="mstatus" id="mstatus" role="status">Menunggu layar dari laptop…</div></div>
+<script>
+(() => {
+  const $ = s => document.querySelector(s), hash = location.hash.slice(1).split('.'), room = hash[0], secret = hash[1];
+  const mstatus = $('#mstatus'), screenEl = $('#screen');
+  const say = m => { mstatus.textContent = m; mstatus.hidden = false; };
+  if (!room || !secret) { say('QR controller tidak valid'); return; }
+  const call = async (path, method = 'GET', body) => {
+    const r = await fetch('/api/booth/' + path, { method, headers: { authorization: 'Controller ' + secret, ...(body ? { 'content-type': 'application/json' } : {}) }, body: body && JSON.stringify(body) });
+    const data = await r.json().catch(() => ({})); if (!r.ok) throw Object.assign(new Error(data.error || 'Koneksi gagal'), { status: r.status }); return data;
+  };
+
+  /* screen mirror (WebRTC): the laptop shares this tab, this device answers, and taps go back over the data channel */
+  const ICE = { iceServers: [{ urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302'] }] };
+  let pc = null, dc = null, seenN = null;
+  const gathered = p => new Promise(ok => {
+    if (p.iceGatheringState === 'complete') return ok(); const t = setTimeout(ok, 3500);
+    p.addEventListener('icegatheringstatechange', () => { if (p.iceGatheringState === 'complete') { clearTimeout(t); ok(); } });
+  });
+  function answer(offer) {
+    pc?.close();
+    const p = pc = new RTCPeerConnection(ICE);
+    p.ontrack = e => { if (p !== pc) return; screenEl.srcObject = e.streams[0]; mstatus.hidden = true; screenEl.play().catch(() => {}); };
+    p.ondatachannel = e => { dc = e.channel; };
+    p.onconnectionstatechange = () => {
+      if (p !== pc) return;
+      const st = p.connectionState;
+      if (st === 'connected') mstatus.hidden = true;
+      else if (st === 'disconnected') say('Terputus, menyambung lagi…');
+      else if (st === 'failed' || st === 'closed') { dc = null; screenEl.srcObject = null; say('Koneksi layar berakhir. Di laptop tekan Mirror layar lagi.'); }
+      else say('Menyambung…');
+    };
+    return (async () => {
+      await p.setRemoteDescription({ type: 'offer', sdp: offer.sdp });
+      await p.setLocalDescription(await p.createAnswer());
+      await gathered(p);
+      if (p !== pc) return;
+      await call('control/signal?id=' + encodeURIComponent(room), 'POST', { data: { n: offer.n, sdp: p.localDescription.sdp } });
+    })();
+  }
+  async function signalLoop() {
+    try {
+      const { peer } = await call('control/signal?id=' + encodeURIComponent(room), 'POST', {});
+      if (peer?.sdp && peer.n !== seenN) { seenN = peer.n; answer(peer).catch(() => {}); }
+    } catch (e) { if (e.status === 404) { say('Sesi controller sudah berakhir. Scan QR controller di laptop lagi.'); return; } }
+    setTimeout(signalLoop, 1200);
+  }
+
+  /* taps: normalized over the video picture itself (letterboxing taken out), so the laptop receives the same spot */
+  const ids = new Map(); let nextId = 1;
+  const norm = e => {
+    const r = screenEl.getBoundingClientRect(), vw = screenEl.videoWidth, vh = screenEl.videoHeight;
+    if (!vw || !vh) return null;
+    const sc = Math.min(r.width / vw, r.height / vh), w = vw * sc, h = vh * sc;
+    const x = (e.clientX - (r.left + (r.width - w) / 2)) / w, y = (e.clientY - (r.top + (r.height - h) / 2)) / h;
+    return x >= 0 && x <= 1 && y >= 0 && y <= 1 ? { x, y } : null;
+  };
+  const send = (t, id, pos) => { if (dc?.readyState === 'open') dc.send(JSON.stringify({ t, id, ...pos })); };
+  const view = $('#mirror');
+  view.addEventListener('pointerdown', e => {
+    const pos = norm(e); if (!pos) return;
+    if (!ids.has(e.pointerId)) ids.set(e.pointerId, nextId++);
+    send('d', ids.get(e.pointerId), pos);
+  });
+  view.addEventListener('pointermove', e => { const id = ids.get(e.pointerId), pos = id && norm(e); if (pos) send('m', id, pos); });
+  const up = e => { const id = ids.get(e.pointerId), pos = id && norm(e); if (pos) send('u', id, pos); ids.delete(e.pointerId); };
+  view.addEventListener('pointerup', up);
+  view.addEventListener('pointercancel', up);
+  addEventListener('pagehide', () => pc?.close());
+
+  signalLoop();
+})();
+</script>
+</body>
+</html>

@@ -9,7 +9,7 @@
 //   POST   /api/booth/done       { id, empty } session over; `empty` (not one picture taken) gives the pass its session back
 //   PUT    /api/booth/upload     ?id=<session>&file=<see FILES>, body: the file → R2 (binding PHOTOS), as "<session>/<file>"
 //   GET    /api/booth/sessions   admin key: every session. POST { id } lets that pass have another one; DELETE { id } deletes its pictures
-//   POST   /api/galeri           { no, name } (from a day pass): every session with pictures, newest first
+//   POST   /api/galeri           { no, name } (from a day pass): every session with pictures, newest first. When the committee unlocks it in the admin (config.galleryOpen), no pass is needed at all
 //   GET    /api/foto/<session>         one session, for who has the link (the QR on the result screen)
 //   GET    /api/foto/<session>/<file>  a picture or the live video. Session ids are random, so only who got one from above can open these
 // Photobooth remote (public/photobooth.html?remote, short link /remote): anyone, RSVP or not, buys one session on their own phone for the price in
@@ -53,6 +53,10 @@ export class PhotoBooth extends DurableObject {
     this.sql.exec('CREATE TABLE IF NOT EXISTS tokens (token TEXT PRIMARY KEY, at INTEGER NOT NULL)');
     for (const [c, d] of [['name', "TEXT NOT NULL DEFAULT ''"], ['seen', 'INTEGER NOT NULL DEFAULT 0']]) if (!this.sql.exec('PRAGMA table_info(tokens)').toArray().some(x => x.name === c)) this.sql.exec(`ALTER TABLE tokens ADD COLUMN ${c} ${d}`);
     this.sql.exec('CREATE TABLE IF NOT EXISTS pair (code TEXT PRIMARY KEY, name TEXT NOT NULL, expires INTEGER NOT NULL)');
+    this.sql.exec('CREATE TABLE IF NOT EXISTS booth_control (id TEXT PRIMARY KEY, host TEXT NOT NULL, secret TEXT NOT NULL, at INTEGER NOT NULL, seq INTEGER NOT NULL DEFAULT 0, commands TEXT NOT NULL DEFAULT "[]", state TEXT NOT NULL DEFAULT "{}", preview TEXT NOT NULL DEFAULT "")');
+    for (const c of ['sig_h', 'sig_g']) if (!this.sql.exec('PRAGMA table_info(booth_control)').toArray().some(x => x.name === c)) this.sql.exec(`ALTER TABLE booth_control ADD COLUMN ${c} TEXT NOT NULL DEFAULT ''`);
+    // a second device paired as the booth's picture camera (/camera): it publishes its camera over WebRTC, the booth keeps the pictures
+    this.sql.exec('CREATE TABLE IF NOT EXISTS booth_camera (id TEXT PRIMARY KEY, host TEXT NOT NULL, secret TEXT NOT NULL, at INTEGER NOT NULL, sig_b TEXT NOT NULL DEFAULT "", sig_c TEXT NOT NULL DEFAULT "", state TEXT NOT NULL DEFAULT "{}")');
     this.sql.exec('CREATE TABLE IF NOT EXISTS guess (at INTEGER NOT NULL)');
     // `pass` is emptied when staff give the guest another session; the old row stays, so the QR of the old pictures keeps working
     this.sql.exec('CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, pass TEXT UNIQUE, no INTEGER NOT NULL, name TEXT NOT NULL, start INTEGER NOT NULL, frame TEXT, frame_at INTEGER, done INTEGER NOT NULL DEFAULT 0, files INTEGER NOT NULL DEFAULT 0)');
@@ -94,6 +98,59 @@ export class PhotoBooth extends DurableObject {
   }
   devices() { return this.sql.exec('SELECT rowid AS id, name, at, seen FROM tokens WHERE at > ? ORDER BY at DESC', Date.now() - TOKEN_MS).toArray(); }
   unpair(id) { return this.sql.exec('DELETE FROM tokens WHERE rowid = ?', id).rowsWritten > 0; }
+
+  createControl(host) {
+    const id = crypto.randomUUID(), secret = crypto.randomUUID(), at = Date.now();
+    this.sql.exec('DELETE FROM booth_control WHERE at < ?', at - 12 * 3600_000);
+    this.sql.exec('INSERT INTO booth_control (id, host, secret, at) VALUES (?, ?, ?, ?)', id, host, secret, at);
+    return { id, secret };
+  }
+  controlHost(id, host) { return this.sql.exec('SELECT * FROM booth_control WHERE id = ? AND host = ? AND at > ?', id, host, Date.now() - 12 * 3600_000).toArray()[0] ?? null; }
+  controlGuest(id, secret) { return this.sql.exec('SELECT * FROM booth_control WHERE id = ? AND secret = ? AND at > ?', id, secret, Date.now() - 12 * 3600_000).toArray()[0] ?? null; }
+  controlCommand(id, secret, command) {
+    const r = this.controlGuest(id, secret); if (!r) return false;
+    const commands = JSON.parse(r.commands || '[]'); commands.push({ id: r.seq + 1, ...command });
+    this.sql.exec('UPDATE booth_control SET seq = ?, commands = ? WHERE id = ?', r.seq + 1, JSON.stringify(commands.slice(-20)), id);
+    return true;
+  }
+  controlState(id, host, state, preview) {
+    const r = this.controlHost(id, host); if (!r) return null;
+    this.sql.exec('UPDATE booth_control SET state = ?, preview = ?, at = ? WHERE id = ?', JSON.stringify(state), String(preview || '').slice(0, 40_000), Date.now(), id);
+    return { commands: JSON.parse(r.commands || '[]'), state, preview: String(preview || '').slice(0, 40_000) };
+  }
+  // screen mirroring (WebRTC): each side leaves its offer/answer here and reads the other's. `data` is a JSON string, or undefined to only read.
+  controlSignal(id, who, key, data) {
+    const r = who === 'host' ? this.controlHost(id, key) : this.controlGuest(id, key); if (!r) return null;
+    const mine = who === 'host' ? 'sig_h' : 'sig_g';
+    if (typeof data === 'string') this.sql.exec(`UPDATE booth_control SET ${mine} = ? WHERE id = ?`, data.slice(0, 30_000), id);
+    return who === 'host' ? r.sig_g : r.sig_h;
+  }
+  controlView(id, secret) { const r = this.controlGuest(id, secret); return r && { state: JSON.parse(r.state || '{}'), preview: r.preview || '' }; }
+  controlAck(id, host, through) {
+    const r = this.controlHost(id, host); if (!r) return false;
+    this.sql.exec('UPDATE booth_control SET commands = ? WHERE id = ?', JSON.stringify(JSON.parse(r.commands || '[]').filter(c => c.id > through)), id); return true;
+  }
+
+  createCamera(host) {
+    const id = crypto.randomUUID(), secret = crypto.randomUUID(), at = Date.now();
+    this.sql.exec('DELETE FROM booth_camera WHERE at < ?', at - 12 * 3600_000);
+    this.sql.exec('INSERT INTO booth_camera (id, host, secret, at) VALUES (?, ?, ?, ?)', id, host, secret, at);
+    return { id, secret };
+  }
+  cameraHost(id, host) { return this.sql.exec('SELECT * FROM booth_camera WHERE id = ? AND host = ? AND at > ?', id, host, Date.now() - 12 * 3600_000).toArray()[0] ?? null; }
+  cameraGuest(id, secret) { return this.sql.exec('SELECT * FROM booth_camera WHERE id = ? AND secret = ? AND at > ?', id, secret, Date.now() - 12 * 3600_000).toArray()[0] ?? null; }
+  cameraState(id, secret, state) {
+    const r = this.cameraGuest(id, secret); if (!r) return false;
+    this.sql.exec('UPDATE booth_camera SET state = ?, at = ? WHERE id = ?', JSON.stringify(state).slice(0, 2000), Date.now(), id); return true;
+  }
+  // camera pairing (WebRTC): the camera device offers its stream, the booth answers. `data` is a JSON string, or undefined to only read the peer's.
+  cameraSignal(id, who, key, data) {
+    const r = who === 'host' ? this.cameraHost(id, key) : this.cameraGuest(id, key); if (!r) return null;
+    const mine = who === 'host' ? 'sig_b' : 'sig_c';
+    if (typeof data === 'string') this.sql.exec(`UPDATE booth_camera SET ${mine} = ? WHERE id = ?`, data.slice(0, 30_000), id);
+    const peer = who === 'host' ? r.sig_c : r.sig_b;
+    return { peer: peer ? JSON.parse(peer) : null, state: JSON.parse(r.state || '{}') };
+  }
 
   get(id) { return this.sql.exec('SELECT * FROM sessions WHERE id = ?', id).toArray()[0] ?? null; }
   // what the booth needs to know; `left` is a duration, so the clock of the laptop does not matter
@@ -375,6 +432,34 @@ export async function boothRoute(request, env, ctx, url) {
     else if (request.method !== 'GET') return json({ error: 'Metode tidak didukung' }, 405);
     return json({ devices: await booth(ctx).devices(), ...(pair ? { pair } : {}) });
   }
+  if (route === 'POST control/command') {
+    const b = await readBody(request), secret = /^Controller ([0-9a-f-]{36})$/.exec(request.headers.get('authorization') || '')?.[1];
+    const actions = new Set(['scan', 'frame-next', 'use-frame', 'start-shoot', 'shoot', 'next', 'redo', 'finish', 'cancel']);
+    if (!UUID.test(String(b.id)) || !secret || !actions.has(b.action) || (b.action === 'scan' && typeof b.code !== 'string') || (b.action === 'frame' && !/^[a-z]{2,20}$/.test(b.frame || ''))) return json({ error: 'Perintah tidak valid' }, 400);
+    return await booth(ctx).controlCommand(b.id, secret, { action: b.action, ...(b.code ? { code: String(b.code).slice(0, 500) } : {}), ...(b.frame ? { frame: b.frame } : {}) }) ? json({ ok: true }) : json({ error: 'Sesi controller sudah berakhir' }, 404);
+  }
+  if (route === 'POST control/signal') {
+    const b = await readBody(request), secret = /^Controller ([0-9a-f-]{36})$/.exec(request.headers.get('authorization') || '')?.[1], id = url.searchParams.get('id') || '';
+    if (!UUID.test(id) || !secret) return json({ error: 'Sesi controller tidak valid' }, 400);
+    const peer = await booth(ctx).controlSignal(id, 'guest', secret, b.data === undefined ? undefined : JSON.stringify(b.data));
+    return peer === null ? json({ error: 'Sesi controller sudah berakhir' }, 404) : json({ peer: peer ? JSON.parse(peer) : null });
+  }
+  if (route === 'GET control/state') {
+    const id = url.searchParams.get('id') || '', secret = /^Controller ([0-9a-f-]{36})$/.exec(request.headers.get('authorization') || '')?.[1];
+    if (!UUID.test(id) || !secret) return json({ error: 'Sesi controller tidak valid' }, 400);
+    const state = await booth(ctx).controlView(id, secret); return state ? json(state) : json({ error: 'Sesi controller sudah berakhir' }, 404);
+  }
+  if (route === 'POST camera/signal') {
+    const b = await readBody(request), secret = /^Camera ([0-9a-f-]{36})$/.exec(request.headers.get('authorization') || '')?.[1], id = url.searchParams.get('id') || '';
+    if (!UUID.test(id) || !secret) return json({ error: 'Sesi kamera tidak valid' }, 400);
+    const r = await booth(ctx).cameraSignal(id, 'guest', secret, b.data === undefined ? undefined : JSON.stringify(b.data));
+    return r ? json({ peer: r.peer }) : json({ error: 'Sesi kamera sudah berakhir' }, 404);
+  }
+  if (route === 'POST camera/state') {
+    const b = await readBody(request), secret = /^Camera ([0-9a-f-]{36})$/.exec(request.headers.get('authorization') || '')?.[1], id = url.searchParams.get('id') || '';
+    if (!UUID.test(id) || !secret || !b.state || typeof b.state !== 'object') return json({ error: 'Sesi kamera tidak valid' }, 400);
+    return await booth(ctx).cameraState(id, secret, b.state) ? json({ ok: true }) : json({ error: 'Sesi kamera sudah berakhir' }, 404);
+  }
   if (route === 'GET order') return orderStatus(env, ctx, url);
   if (route === 'POST order/cancel') return cancelOrder(request, env, ctx);
 
@@ -440,6 +525,32 @@ export async function boothRoute(request, env, ctx, url) {
 
   const token = /^Booth (.+)$/.exec(request.headers.get('authorization') || '')?.[1];
   if (!remote && (!token || !(await booth(ctx).hasToken(token)))) return json({ error: 'Booth belum dibuka panitia' }, 401);
+  if (route === 'POST control/create') return json(await booth(ctx).createControl(token));
+  if (route === 'POST control/host-signal') {
+    const b = await readBody(request), id = url.searchParams.get('id') || '';
+    if (!UUID.test(id)) return json({ error: 'Sesi controller tidak valid' }, 400);
+    const peer = await booth(ctx).controlSignal(id, 'host', token, b.data === undefined ? undefined : JSON.stringify(b.data));
+    return peer === null ? json({ error: 'Sesi controller sudah berakhir' }, 404) : json({ peer: peer ? JSON.parse(peer) : null });
+  }
+  if (route === 'GET control/host' || route === 'POST control/host') {
+    const id = url.searchParams.get('id') || '';
+    if (!UUID.test(id)) return json({ error: 'Sesi controller tidak valid' }, 400);
+    if (route === 'GET control/host') {
+      const room = await booth(ctx).controlHost(id, token); return room ? json({ commands: JSON.parse(room.commands || '[]') }) : json({ error: 'Sesi controller sudah berakhir' }, 404);
+    }
+    const b = await readBody(request), state = b.state && typeof b.state === 'object' ? b.state : {}, preview = typeof b.preview === 'string' ? b.preview : '';
+    const room = await booth(ctx).controlState(id, token, state, preview);
+    if (!room) return json({ error: 'Sesi controller sudah berakhir' }, 404);
+    booth(ctx).controlAck(id, token, Number(b.ack) || 0);
+    return json({ ok: true, commands: room.commands });
+  }
+  if (route === 'POST camera/create') return json(await booth(ctx).createCamera(token));
+  if (route === 'POST camera/host-signal') {
+    const b = await readBody(request), id = url.searchParams.get('id') || '';
+    if (!UUID.test(id)) return json({ error: 'Sesi kamera tidak valid' }, 400);
+    const r = await booth(ctx).cameraSignal(id, 'host', token, b.data === undefined ? undefined : JSON.stringify(b.data));
+    return r ? json(r) : json({ error: 'Sesi kamera sudah berakhir' }, 404);
+  }
   if (route === 'POST scan') return scan(request, env, ctx);
   if (route === 'PUT upload') return upload(request, env, ctx, url);
   if (route === 'POST frame') {
@@ -460,8 +571,10 @@ export async function boothRoute(request, env, ctx, url) {
   return json({ error: 'Tidak ditemukan' }, 404);
 }
 
-// the whole gallery is for who has a day pass, the same check as the rundown; a ticket of the photobooth remote only gets its own pictures
+// the whole gallery is for who has a day pass, the same check as the rundown; a ticket of the photobooth remote only gets its own pictures.
+// With config.galleryOpen the committee has unlocked it: anyone who opens /galeri sees every session, no pass needed
 export async function gallery(request, env, ctx) {
+  if ((await readConfig(env.RSVP)).galleryOpen) return json({ sessions: await booth(ctx).gallery(), open: true });
   const { success } = await env.CHECK_LIMIT.limit({ key: request.headers.get('cf-connecting-ip') || 'local' }); // names and pass numbers cannot be tried by the hundred
   if (!success) return json({ error: 'Terlalu banyak percobaan, coba lagi sebentar lagi' }, 429);
   const body = await readBody(request), no = Number(body.no), name = clean(body.name, 80);
