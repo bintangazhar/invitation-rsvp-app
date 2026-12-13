@@ -376,7 +376,7 @@
     $('#next').hidden = !REMOTE || $('#go').hidden || !!answer || busy; if (!answer) $('#go').hidden = true; // remote: going on is the arrow beside the camera buttons, no bar button
     if (REMOTE && (picking || (sel >= 0 && !shots[sel])) && !answer && !busy) $('#next').hidden = true; // remote: camera or gallery are the two round buttons on the camera, no bar button
     $('#go').textContent = answer ? 'Lanjut' : REMOTE ? 'Lanjut' : shots.some(Boolean) ? 'Lanjut foto' : 'Mulai foto'; $('#redo').textContent = REMOTE && !answer ? 'Ulang kamera' : 'Ulang';
-    $('#tip').textContent = answer ? `Foto ${now + 1} dari ${shots.length}. Geser atau zoom kalau belum pas.` : busy ? `Foto ${now + 1} dari ${shots.length}` : sel >= 0 ? (REMOTE ? (shots[sel] ? `Foto ${sel + 1}. Ulang foto ini dengan kamera atau pilih dari galeri. Kalau sudah oke, ${full ? 'tekan Selesai' : 'tekan panah hijau untuk lanjut'}.` : `Foto ${sel + 1}: ketuk shutter untuk mulai ambil gambar dari kamera, atau pilih dari galerimu.`) : `Foto ${sel + 1}. Geser, zoom, atau ulang. Shutter untuk foto berikutnya.`) : shots.some(Boolean) ? (REMOTE ? (picking ? `Foto ${shots.findIndex(x => !x) + 1}: ketuk shutter untuk mulai ambil gambar dari kamera, atau pilih dari galerimu.` : 'Ketuk shutter untuk mulai ambil gambar dari kamera, atau pilih dari galerimu.') : 'Ketuk foto di frame untuk mengaturnya, atau tekan shutter untuk foto berikutnya.') : REMOTE ? `${shots.length} foto. Ketuk shutter untuk mulai ambil gambar dari kamera, atau pilih dari galerimu.` : `${shots.length} foto, hitungan 3 detik tiap foto. Tekan shutter, lalu lihat ke kamera.`;
+    $('#tip').textContent = answer ? `Foto ${now + 1} dari ${shots.length}. Geser atau zoom kalau belum pas.` : busy ? `Foto ${now + 1} dari ${shots.length}` : sel >= 0 ? (REMOTE ? (shots[sel] ? `Foto ${sel + 1}. Ulang foto ini dengan kamera atau pilih dari galeri. Kalau sudah oke, ${full ? 'tekan Selesai' : 'tekan panah hijau untuk lanjut'}.` : `Foto ${sel + 1}: ketuk shutter untuk mulai ambil gambar dari kamera, atau pilih dari galerimu.`) : `Foto ${sel + 1}. Geser, zoom, atau ulang. Shutter untuk foto berikutnya.`) : shots.some(Boolean) ? (REMOTE ? (picking ? `Foto ${shots.findIndex(x => !x) + 1}: ketuk shutter untuk mulai ambil gambar dari kamera, atau pilih dari galerimu.` : 'Ketuk shutter untuk mulai ambil gambar dari kamera, atau pilih dari galerimu.') : 'Ketuk foto di frame untuk mengaturnya, atau tekan shutter untuk foto berikutnya.') : REMOTE ? `${shots.length} foto. Ketuk shutter untuk mulai ambil gambar dari kamera, atau pilih dari galerimu.` : `${shots.length} foto, hitungan ${CD} detik tiap foto. Tekan shutter, lalu lihat ke kamera.`;
     { const t = $('#tip'), m = t.textContent.match(/^(Foto \d+(?: dari \d+)?)[.:]?\s*([\s\S]*)$/); if (m) t.innerHTML = `<span><b class="tip-n">${m[1]}</b> ${esc(m[2].charAt(0).toUpperCase() + m[2].slice(1))}</span>`; } // the picture number stands out, in the pixel letters
     fitView(now >= 0 ? now : sel >= 0 ? sel : shots.findIndex(s => !s)); // last: the bar under the picture has its final height only now
   };
@@ -417,17 +417,22 @@
     catch (e) { console.error(e); return null; }
   };
 
+  let CD = 3; // seconds of counting before each picture, set in admin mode (config.countdown)
+  const setCd = c => { const n = Math.round(Number(c?.countdown)); if (n >= 1 && n <= 10) CD = n; };
   const snap = async i => {
     sel = -1; $('#still').hidden = true; paint(i);
-    const stopClip = startClip();
-    for (const n of [3, 2, 1]) { $('#count').textContent = n; beep(660); await wait(1000); if (!stream) break; }
+    const cd = CD;
+    let stopClip = null;
+    if (cd > 3) { for (let n = cd; n > 3; n--) { $('#count').textContent = n; beep(660); await wait(1000); if (!stream) break; } } // the live clip is always the last 3 seconds of counting and 2 after it
+    stopClip = startClip();
+    for (let n = Math.min(cd, 3); n >= 1; n--) { $('#count').textContent = n; beep(660); await wait(1000); if (!stream) break; }
     $('#count').textContent = '';
     if (!stream || !live.videoWidth) { stopClip?.().catch(() => {}); return false; } // camera pulled out halfway
     const cv = document.createElement('canvas'), vw = live.videoWidth, vh = live.videoHeight, k = Math.min(1, MAXPX / Math.max(vw, vh)); cv.width = Math.round(vw * k); cv.height = Math.round(vh * k); cv.getContext('2d').drawImage(live, 0, 0, cv.width, cv.height); // the whole picture, whatever shape the camera has
     const fl = $('#flash'); fl.classList.remove('on'); void fl.offsetWidth; fl.classList.add('on'); beep(1320, .18);
     shots[i] = cv; pos[i] = { x: .5, y: .5, z: 1, f: mirrored() }; // taken as it was shown: mirrored when the preview was
     showStill(cv, i); paint(i);
-    const shown = wait(LIVE_MS - 3000); clips[i] = null;
+    const shown = wait(LIVE_MS - Math.min(cd, 3) * 1000); clips[i] = null;
     try { blobs[i] = await jpeg(cv, .92); await saveDraft(); } catch { toast('Foto belum tersimpan di perangkat, jangan tutup halaman ini'); }
     await shown;
     try { clips[i] = await stopClip?.() ?? null; await saveDraft(); } catch (e) { console.error(e); } // without a clip the live version shows the still picture
@@ -476,10 +481,14 @@
   $('#go').addEventListener('click', () => { if (answer) answer(false); else if (REMOTE && !busy && !picking) { picking = true; sel = -1; $('#still').hidden = true; paint(-1); } else shoot(shots.map((s, i) => s ? -1 : i).filter(i => i >= 0)); });
   $('#next').addEventListener('click', () => $('#go').click());
   $('#shutter').addEventListener('click', () => { if (!REMOTE) return $('#go').click(); if (busy || timeUp) return; const i = sel >= 0 ? sel : shots.findIndex(s => !s); if (i >= 0) shoot([i]); });
-  // the space bar presses the shutter (or the button that stands in for it: Mulai sesi, Lanjut)
+  // the space bar presses the shutter (or the button that stands in for it: Mulai sesi, Pakai frame ini, Lanjut); Enter is Ulang
   addEventListener('keydown', e => {
+    const t = e.target, free = !t.closest?.('input, textarea, select, [contenteditable], dialog, [role=dialog]');
+    if (e.code === 'Enter' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && free && (t.tagName !== 'BUTTON' || ['go', 'redo', 'shutter', 'next'].includes(t.id))) { // Enter takes the picture again
+      const b = screen === 'shoot' && $('#redo'); if (b && !b.hidden && !b.disabled) { e.preventDefault(); b.click(); } return;
+    }
     if (e.code !== 'Space' || e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.('input, textarea, select, [contenteditable], dialog, [role=dialog]')) return;
-    const b = screen === 'ready' ? $('#ready-go') : screen === 'shoot' ? ['#shutter', '#go', '#next'].map($).find(x => !x.hidden && !x.disabled) : null;
+    const b = screen === 'ready' ? $('#ready-go') : screen === 'frame' ? $('#use-frame') : screen === 'shoot' ? ['#shutter', '#go', '#next'].map($).find(x => !x.hidden && !x.disabled) : null;
     if (!b || b.disabled) return; e.preventDefault(); b.click();
   });
   $('#redo').addEventListener('click', () => { if (answer) answer(true); else if (sel >= 0) shoot([sel]); });
@@ -943,11 +952,11 @@
     $('#quit-p').textContent = 'Foto di sesi ini dihapus. Tiketmu masih bisa dipakai lagi.';
     document.title = 'Photobooth remote · IKOBASIK 4.0';
     fetch('/api/config').then(r => r.json()).then(c => {
-      $('#buy-code').closest('.field').hidden = c.voucherOn === false; price = c.boothPrice; autoPay = !!c.autoPay; $('#buy').classList.toggle('auto', autoPay);
+      $('#buy-code').closest('.field').hidden = c.voucherOn === false; setCd(c); price = c.boothPrice; autoPay = !!c.autoPay; $('#buy').classList.toggle('auto', autoPay);
       $$('.js-price').forEach(el => { el.textContent = c.boothPrice ? rupiah(c.boothPrice) : 'Tutup'; });
       if (!c.boothPrice) { $('#buy-go').disabled = true; $('#buy-err').textContent = 'Photobooth remote sedang tutup.'; }
     }).catch(() => {}).finally(cfgOk);
-  }
+  } else fetch('/api/config').then(r => r.json()).then(setCd).catch(() => {});
 
   /* sound: a short beep; browsers allow it after the first tap on the page */
   let ac; addEventListener('pointerdown', () => { try { ac ??= new AudioContext(); ac.resume(); } catch {} });
