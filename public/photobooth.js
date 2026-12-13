@@ -476,6 +476,12 @@
   $('#go').addEventListener('click', () => { if (answer) answer(false); else if (REMOTE && !busy && !picking) { picking = true; sel = -1; $('#still').hidden = true; paint(-1); } else shoot(shots.map((s, i) => s ? -1 : i).filter(i => i >= 0)); });
   $('#next').addEventListener('click', () => $('#go').click());
   $('#shutter').addEventListener('click', () => { if (!REMOTE) return $('#go').click(); if (busy || timeUp) return; const i = sel >= 0 ? sel : shots.findIndex(s => !s); if (i >= 0) shoot([i]); });
+  // the space bar presses the shutter (or the button that stands in for it: Mulai sesi, Lanjut)
+  addEventListener('keydown', e => {
+    if (e.code !== 'Space' || e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.('input, textarea, select, [contenteditable], dialog, [role=dialog]')) return;
+    const b = screen === 'ready' ? $('#ready-go') : screen === 'shoot' ? ['#shutter', '#go', '#next'].map($).find(x => !x.hidden && !x.disabled) : null;
+    if (!b || b.disabled) return; e.preventDefault(); b.click();
+  });
   $('#redo').addEventListener('click', () => { if (answer) answer(true); else if (sel >= 0) shoot([sel]); });
   $('#strip').addEventListener('click', e => { const b = e.target.closest('.bt-slot'); if (!b || b.disabled || performance.now() - dragged < 300) return; const i = +b.dataset.i; if (e.target.closest('span') && !REMOTE) shoot([i]); else if (shots[i]) choose(i); else if (REMOTE && !busy) { sel = i; picking = false; $('#still').hidden = true; paint(-1); } }); // remote: an empty box is picked to fill it, with the shutter or the gallery
 
