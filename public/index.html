@@ -275,8 +275,8 @@
         <div class="guests" style="margin-top:28px">
           <div style="display:flex;justify-content:space-between;align-items:center"><h2>Perangkat photobooth</h2><span class="tag" id="dv-count">0</span></div>
           <p class="ci-note muted" style="margin-top:8px">Pasangkan iPhone, tablet, atau laptop jadi booth operator tanpa mengetik kunci admin: buka <a href="/photobooth.html" id="dv-link">/photobooth.html</a> di perangkat itu, lalu masukkan kode pairing.</p>
-          <div style="display:flex;gap:8px;margin-top:12px"><input id="dv-name" maxlength="40" autocomplete="off" placeholder="Nama perangkat, mis. iPad meja depan" aria-label="Nama perangkat" style="flex:1;min-width:0"><button type="button" class="pill" id="dv-add">Buat kode</button></div>
-          <p id="dv-code" class="pix" style="margin-top:12px;font-size:28px;letter-spacing:.2em" hidden></p><p class="ci-note muted" id="dv-code-t" hidden></p>
+          <div class="field dv-add"><label class="pix muted" for="dv-name">Nama perangkat</label><div class="dv-row"><input id="dv-name" maxlength="40" autocomplete="off" spellcheck="false" placeholder="mis. iPad meja depan"><button type="button" class="pill" id="dv-add">Buat kode</button></div></div>
+          <div class="dv-code" id="dv-box" hidden><b class="pix" id="dv-code"></b><p class="ci-note muted" id="dv-code-t"></p></div>
           <ul id="dv-list" class="mg-list" style="margin-bottom:16px"></ul>
         </div>
         <div class="guests" style="margin-top:28px">

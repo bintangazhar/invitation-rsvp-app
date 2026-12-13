@@ -627,3 +627,13 @@ html.catcur-on .rdx :is(button,a){cursor:var(--cur-pointer)} /* the animated cat
 .pl-t{background:var(--color-accent);color:var(--color-on-accent)}
 .plate .pl-t{border-left:2px solid var(--color-line)}
 @media (prefers-reduced-motion:reduce){.pl-led{animation:none}}
+
+/* admin: paired booth devices */
+.ci-note a{color:var(--color-accent-text);text-decoration:underline;text-underline-offset:3px}
+.dv-add{margin-top:14px}
+.dv-row{display:flex;gap:8px;align-items:center}
+.dv-row input{flex:1;min-width:0}
+.dv-row .pill{height:48px}
+.dv-code{margin-top:12px;padding:14px;border:2px dashed var(--color-line);border-radius:var(--radius-sm);text-align:center}
+.dv-code b{display:block;font-size:34px;letter-spacing:.18em;font-weight:400}
+.dv-code p{margin-top:6px}

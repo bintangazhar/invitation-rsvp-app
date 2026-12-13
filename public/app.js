@@ -778,8 +778,8 @@
   $('#dv-add').addEventListener('click', async () => {
     try {
       const d = await api('/api/booth/devices', 'POST', { name: $('#dv-name').value.trim() }); dvShow(d.devices); $('#dv-name').value = '';
-      clearInterval(dvTimer); const c = $('#dv-code'), t = $('#dv-code-t'); c.textContent = d.pair.code.replace(/(\d{3})(\d{3})/, '$1 $2'); c.hidden = t.hidden = false;
-      const tick = () => { const left = Math.round((d.pair.expires - Date.now()) / 1000); if (left <= 0) { clearInterval(dvTimer); c.hidden = t.hidden = true; dvLoad(); } else t.textContent = `Masukkan kode ini di perangkat. Berlaku ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}, sekali pakai.`; };
+      clearInterval(dvTimer); const c = $('#dv-code'), t = $('#dv-code-t'); c.textContent = d.pair.code.replace(/(\d{3})(\d{3})/, '$1 $2'); $('#dv-box').hidden = false;
+      const tick = () => { const left = Math.round((d.pair.expires - Date.now()) / 1000); if (left <= 0) { clearInterval(dvTimer); $('#dv-box').hidden = true; dvLoad(); } else t.textContent = `Masukkan kode ini di perangkat. Berlaku ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}, sekali pakai.`; };
       tick(); let n = 0; dvTimer = setInterval(() => { tick(); if (++n % 5 === 0) dvLoad(); }, 1000);
     } catch (x) { toast(x.message); }
   });
