@@ -417,7 +417,7 @@
     catch (e) { console.error(e); return null; }
   };
 
-  let CD = 3; // seconds of counting before each picture, set in admin mode (config.countdown)
+  let CD = 5; // seconds of counting before each picture, set in admin mode (config.countdown)
   const setCd = c => { const n = Math.round(Number(c?.countdown)); if (n >= 1 && n <= 10) CD = n; };
   const snap = async i => {
     sel = -1; $('#still').hidden = true; paint(i);

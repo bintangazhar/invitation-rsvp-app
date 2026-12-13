@@ -19,7 +19,7 @@ export const json = (data, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
 
 export const clean = (s, max) => String(s ?? '').replace(/[\u0000-\u001f]/g, '').replace(/\s+/g, ' ').trim().slice(0, max);
-const DEFAULT_CONFIG = { venue: '', htm: 75000, start: '2026-12-18T16:00', deadline: '2026-12-17', dresscode: 'Y2K!', outfit: ['Baggy jeans', 'Baby tee', 'Kacamata tinted', 'Hijab warna pop', 'Aksen metalik'], needProof: false, boothPrice: 10000, countdown: 3 };
+const DEFAULT_CONFIG = { venue: '', htm: 75000, start: '2026-12-18T16:00', deadline: '2026-12-17', dresscode: 'Y2K!', outfit: ['Baggy jeans', 'Baby tee', 'Kacamata tinted', 'Hijab warna pop', 'Aksen metalik'], needProof: false, boothPrice: 10000, countdown: 5 };
 const MAX_HTM = 10_000_000;
 
 // the part of a record key that identifies a guest: 'rsvp:' + nameKey(name)
