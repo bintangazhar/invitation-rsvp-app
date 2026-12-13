@@ -14,7 +14,14 @@ async function readIndex(kv) {
 export async function getRsvp(request, env) {
   if (!env.RSVP) return json({ error: 'KV belum di-bind' }, 500);
   const idx = await readIndex(env.RSVP);
-  // public: count + first names only, no phone numbers
+  if ((idx.recent || []).length < idx.count) { // an index from before every name was kept: fill the list in once
+    const left = (await listAll(env.RSVP)).sort((a, b) => String(b.at).localeCompare(String(a.at)));
+    const fresh = await readIndex(env.RSVP);
+    fresh.recent = [...(fresh.recent || []), ...left.filter(r => !(fresh.recent || []).some(x => x.name === r.name))].map(({ name, partner, kids }) => ({ name, partner, kids }));
+    if (fresh.recent.length >= (fresh.count || 0)) await env.RSVP.put('index', JSON.stringify(fresh));
+    idx.recent = fresh.recent;
+  }
+  // public: count + names only, no phone numbers
   return json({ count: idx.count, recent: idx.recent.map(({ name, partner, kids }) => ({ name, partner, kids })) });
 }
 
@@ -87,7 +94,7 @@ export async function postRsvp(request, env) {
   if (check?.review) rec.review = true; // the committee should look at this one
   await env.RSVP.put(key, JSON.stringify(rec));
 
-  idx.recent = [{ name, partner, kids }, ...(idx.recent || []).filter(r => r.name !== name)].slice(0, 8);
+  idx.recent = [{ name, partner, kids }, ...(idx.recent || []).filter(r => r.name !== name)];
   await env.RSVP.put('index', JSON.stringify(idx));
 
   return json({ no, name, partner, kids, token, paid: !!proof, locked: isLocked(rec, htm) });
@@ -158,9 +165,9 @@ export async function cancelRsvp(request, env, ctx) {
   if (idx.phones) for (const [p, id] of Object.entries(idx.phones)) if (id === rec.id) delete idx.phones[p];
   idx.count = idx.nums ? idx.nums.length : Math.max(0, idx.count - 1);
   idx.recent = (idx.recent || []).filter(r => r.name !== rec.name);
-  if (idx.recent.length < Math.min(5, idx.count)) { // the page shows five names
+  if (idx.recent.length < idx.count) { // the page shows every name
     const left = (await listAll(env.RSVP)).filter(r => r.id !== rec.id && !idx.recent.some(x => x.name === r.name)).sort((a, b) => String(b.at).localeCompare(String(a.at)));
-    idx.recent = [...idx.recent, ...left.map(({ name, partner, kids }) => ({ name, partner, kids }))].slice(0, 8);
+    idx.recent = [...idx.recent, ...left.map(({ name, partner, kids }) => ({ name, partner, kids }))];
   }
   await env.RSVP.put('index', JSON.stringify(idx));
   return json({ ok: true, count: idx.count });

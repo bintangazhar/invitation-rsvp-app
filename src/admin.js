@@ -118,7 +118,7 @@ export async function adminRoute(request, env, ctx, path) {
       count: left.length,
       nums: left.map(r => r.no).sort((a, b) => a - b),
       phones: Object.fromEntries(left.filter(r => normPhone(r.phone)).map(r => [normPhone(r.phone), r.id])),
-      recent: left.slice(0, 8).map(({ name, partner, kids }) => ({ name, partner, kids })),
+      recent: left.map(({ name, partner, kids }) => ({ name, partner, kids })),
     };
     await env.RSVP.put('index', JSON.stringify(idx));
     return json({ ok: true, count: idx.count });

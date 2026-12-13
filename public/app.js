@@ -148,7 +148,7 @@
     $$('.js-count').forEach(e => e.textContent = `${n} manusia`);
     $$('.js-count-tag').forEach(e => e.textContent = `${n} hadir`);
     scheduleFit();
-    $('#guest-list').innerHTML = (data.recent || []).slice(0, 5).map((g, i) =>
+    $('#guest-list').innerHTML = (data.recent || []).map((g, i) =>
       `<li class="gr"><span class="gr-n">${i + 1}</span><span class="gr-av">${esc(initials(g.name))}</span><span><div class="gr-name">${esc(g.name)}</div><div class="gr-note">${esc(guestNote(g))}</div></span></li>`).join('');
   };
   const loadStats = async () => {
