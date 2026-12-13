@@ -753,7 +753,7 @@
     $('#mg-date').value = config.start.slice(0, 10); $('#mg-time').value = time12(config.start.slice(11, 16));
     $('#mg-dl').value = config.deadline; $('#mg-dress').value = config.dresscode; $('#mg-outfit').value = (config.outfit || []).join(', ');
     adHtm = config.htm; adList();
-    if (!door) { rmLoad(); vcLoad(); }
+    if (!door) { rmLoad(); vcLoad(); dvLoad(); }
   };
   /* photobooth remote (src/booth.js): paid sessions from people's own phones. Approving puts the pictures in the shared gallery. */
   let tickets = [];
@@ -768,6 +768,26 @@
     }).join('') : '<li class="mg-empty">Belum ada yang beli sesi.</li>';
   };
   $('#rm-link').textContent = location.host + '/remote';
+  // paired booth devices: a 6 digit code makes a device a booth operator (src/booth.js)
+  let dvTimer = 0;
+  const dvShow = list => {
+    $('#dv-count').textContent = `${list.length} perangkat`;
+    $('#dv-list').innerHTML = list.length ? list.map(d => `<li class="arow"><span class="arow-i"><div class="arow-n">${esc(d.name || 'Kunci admin')}</div><div class="arow-m">Dipasangkan ${new Date(d.at).toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta' })}${d.seen ? ' · terakhir aktif ' + new Date(d.seen).toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta' }) : ''}</div></span><button type="button" class="pill" data-id="${d.id}" aria-label="Lepas ${esc(d.name || 'perangkat')}">Lepas</button></li>`).join('') : '<li class="mg-empty">Belum ada perangkat.</li>';
+  };
+  const dvLoad = async () => { try { dvShow((await api('/api/booth/devices')).devices); } catch {} };
+  $('#dv-add').addEventListener('click', async () => {
+    try {
+      const d = await api('/api/booth/devices', 'POST', { name: $('#dv-name').value.trim() }); dvShow(d.devices); $('#dv-name').value = '';
+      clearInterval(dvTimer); const c = $('#dv-code'), t = $('#dv-code-t'); c.textContent = d.pair.code.replace(/(\d{3})(\d{3})/, '$1 $2'); c.hidden = t.hidden = false;
+      const tick = () => { const left = Math.round((d.pair.expires - Date.now()) / 1000); if (left <= 0) { clearInterval(dvTimer); c.hidden = t.hidden = true; dvLoad(); } else t.textContent = `Masukkan kode ini di perangkat. Berlaku ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}, sekali pakai.`; };
+      tick(); let n = 0; dvTimer = setInterval(() => { tick(); if (++n % 5 === 0) dvLoad(); }, 1000);
+    } catch (x) { toast(x.message); }
+  });
+  $('#dv-list').addEventListener('click', async e => {
+    const b = e.target.closest('button'); if (!b || !confirm('Lepas perangkat ini? Perangkatnya perlu dipasangkan lagi.')) return;
+    try { dvShow((await api('/api/booth/devices', 'DELETE', { id: +b.dataset.id })).devices); } catch (x) { toast(x.message); }
+  });
+  $('#dv-link').textContent = location.host + '/photobooth.html';
   // voucher codes: a free session each time one is used
   const vcShow = list => { $('#vc-list').innerHTML = list.length ? list.map(c => `<li class="arow"><span class="arow-i"><div class="arow-n">${esc(c)}</div></span><button type="button" class="pill" data-code="${esc(c)}" aria-label="Hapus kode ${esc(c)}">Hapus</button></li>`).join('') : '<li class="mg-empty">Belum ada kode voucher.</li>'; };
   const vcLoad = async () => { try { const d = await api('/api/booth/vouchers'); vcShow(d.vouchers); $('#vc-on').checked = d.on; } catch {} };

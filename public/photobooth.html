@@ -31,8 +31,9 @@
       <div class="panel-bar"><span class="pix">buka_booth.exe</span><span><i></i><i></i><i></i></span></div>
       <div class="panel-body">
         <h1 class="h-xl">Buka photobooth</h1>
-        <p>Cukup sekali di perangkat ini. Kuncinya tidak disimpan di sini.</p>
-        <div class="field"><label class="pix muted" for="key">Kunci admin</label><input id="key" type="password" autocomplete="off" aria-describedby="login-err"></div>
+        <p>Cukup sekali di perangkat ini. Minta kode pairing 6 angka di dashboard admin (Perangkat photobooth).</p>
+        <div class="field"><label class="pix muted" for="pair">Kode pairing</label><input id="pair" inputmode="numeric" pattern="[0-9]*" maxlength="7" autocomplete="one-time-code" placeholder="000 000" aria-describedby="login-err" style="letter-spacing:.2em;font-size:24px"></div>
+        <details class="field" id="login-key"><summary class="pix muted">Pakai kunci admin</summary><input id="key" type="password" autocomplete="off" aria-label="Kunci admin" aria-describedby="login-err"></details>
         <div class="err" id="login-err" role="alert"></div>
         <button class="btn" type="submit">Buka</button>
       </div>

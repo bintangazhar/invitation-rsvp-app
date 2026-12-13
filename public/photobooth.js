@@ -46,7 +46,7 @@
   let stream = null, camRun = 0, cams = [];
   const stopCam = () => { camRun++; stream?.getTracks().forEach(t => t.stop()); stream = null; ['#v-scan', '#v-shot', '#v-test', '#v-ready'].forEach(v => { $(v).srcObject = null; }); };
   const mirrored = () => store.get('mirror') !== '0';
-  // mirror: only how the camera is shown while taking pictures (like a mirror); the pictures themselves are never flipped
+  // mirror: how the camera is shown while taking pictures (like a mirror); the pictures are saved the same way (see asShown), so the setting decides whether they come out mirrored
   const showMirror = () => {
     const on = mirrored(); ['#v-shot', '#v-test', '#v-ready', '#v-scan'].forEach(v => $(v).classList.toggle('mirror', on)); $('#mirror').checked = on;
     $$('.js-mirror').forEach(b => { b.setAttribute('aria-pressed', on); });
@@ -488,9 +488,12 @@
   /* 4 · put it together, hand it to the upload queue */
   // out of time with slots left: the pictures there are fill them
   const filled = (f, pics, pos = []) => { const have = pics.map((p, i) => p ? i : -1).filter(i => i >= 0), from = f.slots.map((_, i) => pics[i] ? i : have[i % have.length]); return { pics: from.map(i => pics[i]), pos: from.map(i => pos[i]) }; };
+  // the separate pictures are saved the way they were shown: mirrored when the camera's mirror was on (or the picture was flipped), plain when it was off
+  const asShown = async (blob, flip) => { if (!blob || !flip) return blob; const b = await createImageBitmap(blob), cv = document.createElement('canvas'); cv.width = b.width; cv.height = b.height; const c = cv.getContext('2d'); c.translate(cv.width, 0); c.scale(-1, 1); c.drawImage(b, 0, 0); b.close(); return jpeg(cv, .95); };
   const compose = async (f, g, pics, files, vids, pos) => {
     const all = filled(f, pics, pos), cv = draw(document.createElement('canvas'), f, g, all.pics, { pos: all.pos }), strip = await printSize(await jpeg(cv, .93), f);
     const small = document.createElement('canvas'); small.width = 480; small.height = Math.round(480 * f.h / f.w); const c = small.getContext('2d'); c.imageSmoothingQuality = 'high'; c.drawImage(cv, 0, 0, small.width, small.height);
+    files = await Promise.all(files.map((b, i) => asShown(b, pos?.[i]?.f).catch(() => b)));
     const items = [{ file: 'thumb.jpg', blob: await jpeg(small, .82) }, { file: 'strip.jpg', blob: strip }, ...files.map((blob, i) => blob && { file: `foto-${i + 1}.jpg`, blob }).filter(Boolean)];
     await tx(['drafts', 'queue', 'lives'], 'readwrite', t => {
       items.forEach(x => t.objectStore('queue').add({ sid: g.id, no: g.no, name: g.name, ...x }));
@@ -952,11 +955,13 @@
 
   /* start */
   $('#login').addEventListener('submit', async e => {
-    e.preventDefault(); const k = $('#key').value.trim(); if (!k) { $('#login-err').textContent = 'Isi kuncinya dulu'; return; }
-    $('#login-err').textContent = '';
-    try { store.set('token', (await call('login', { auth: 'Bearer ' + k })).token); $('#key').value = ''; toScan(); }
-    catch (x) { $('#login-err').textContent = x.status ? x.message : 'Gagal terhubung, coba lagi'; }
+    e.preventDefault(); const k = $('#key').value.trim(), code = $('#pair').value.replace(/\D/g, ''), err = $('#login-err');
+    if (!k && !code) { err.textContent = 'Isi kode pairing dulu'; return; }
+    err.textContent = '';
+    try { store.set('token', (k ? await call('login', { auth: 'Bearer ' + k }) : await call('pair', { body: { code }, auth: '' })).token); $('#key').value = $('#pair').value = ''; toScan(); }
+    catch (x) { err.textContent = x.status ? x.message : 'Gagal terhubung, coba lagi'; }
   });
+  $('#pair').addEventListener('input', e => { const d = e.target.value.replace(/\D/g, '').slice(0, 6); e.target.value = d.length > 3 ? d.slice(0, 3) + ' ' + d.slice(3) : d; });
   addEventListener('beforeunload', e => { if (screen === 'shoot' || screen === 'frame') e.preventDefault(); });
   ready.then(async () => {
     stayAwake();

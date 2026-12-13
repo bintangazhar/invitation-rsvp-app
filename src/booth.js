@@ -1,6 +1,8 @@
 // Photobooth (public/photobooth.html, one laptop or tablet at the venue) and its gallery (public/galeri.html). A day pass can have as many sessions as the guest likes, one after the other:
 // 2 minutes to pick a frame, then 5 minutes to take the pictures. The clock lives here, so reloading the page does not give more time.
 //   POST   /api/booth/login      admin key → { token }. The booth keeps only this token: it can run sessions, nothing else
+//   POST   /api/booth/pair       { code } (6 digits from the dashboard, valid 10 minutes, one use) → { token }: the same token, without typing the admin key on that device
+//   GET    /api/booth/devices    admin key: the paired devices. POST { name } → { code, expires } a new pairing code; DELETE { id } unpairs one
 //   POST   /api/booth/scan       { code } (QR text from the day pass) starts a session, or continues the one that is still running
 //   POST   /api/booth/frame      { id, frame } the frame is chosen, the 5 minutes start
 //   POST   /api/booth/back       { id } back to choosing a frame, with the time that was left for it (at least 30 seconds)
@@ -33,6 +35,7 @@ const REMOTE_MS = 24 * 3600_000; // the photobooth remote has no clock on screen
 const frameMs = s => s.ticket ? REMOTE_MS : FRAME_MS, photoMs = s => s.ticket ? REMOTE_MS : PHOTO_MS;
 const GRACE_MS = 5_000; // the choice is sent when the booth's own clock reaches 0, so it arrives a little late
 const TOKEN_MS = 14 * 86_400_000;
+const PAIR_MS = 10 * 60_000, GUESS_MAX = 10, GUESS_MS = 3600_000; // a pairing code: 10 minutes, 6 digits; 10 wrong ones in an hour lock pairing for the hour
 const MAX_UPLOAD = 25_000_000;
 // what a session can hold: the finished frame, a small copy for the gallery, the separate pictures, the 5 second live version of the frame, and
 // the pictures without the frame as a slideshow. The number is the bit in `sessions.files`: never change one, new files get a free one (up to 30)
@@ -48,6 +51,9 @@ export class PhotoBooth extends DurableObject {
     super(ctx, env);
     this.sql = ctx.storage.sql;
     this.sql.exec('CREATE TABLE IF NOT EXISTS tokens (token TEXT PRIMARY KEY, at INTEGER NOT NULL)');
+    for (const [c, d] of [['name', "TEXT NOT NULL DEFAULT ''"], ['seen', 'INTEGER NOT NULL DEFAULT 0']]) if (!this.sql.exec('PRAGMA table_info(tokens)').toArray().some(x => x.name === c)) this.sql.exec(`ALTER TABLE tokens ADD COLUMN ${c} ${d}`);
+    this.sql.exec('CREATE TABLE IF NOT EXISTS pair (code TEXT PRIMARY KEY, name TEXT NOT NULL, expires INTEGER NOT NULL)');
+    this.sql.exec('CREATE TABLE IF NOT EXISTS guess (at INTEGER NOT NULL)');
     // `pass` is emptied when staff give the guest another session; the old row stays, so the QR of the old pictures keeps working
     this.sql.exec('CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, pass TEXT UNIQUE, no INTEGER NOT NULL, name TEXT NOT NULL, start INTEGER NOT NULL, frame TEXT, frame_at INTEGER, done INTEGER NOT NULL DEFAULT 0, files INTEGER NOT NULL DEFAULT 0)');
     // photobooth remote: one row per payment. `no` is text ("R01"), `hash` is the SHA-256 of the proof, so one receipt buys one session only.
@@ -60,13 +66,34 @@ export class PhotoBooth extends DurableObject {
     for (const t of ['remote', 'orders']) if (!this.sql.exec(`PRAGMA table_info(${t})`).toArray().some(c => c.name === 'phone')) this.sql.exec(`ALTER TABLE ${t} ADD COLUMN phone TEXT NOT NULL DEFAULT ''`);
     if (!this.sql.exec('PRAGMA table_info(sessions)').toArray().some(c => c.name === 'ticket')) this.sql.exec('ALTER TABLE sessions ADD COLUMN ticket TEXT');
   }
-  addToken() {
+  addToken(name = '') {
     const token = crypto.randomUUID();
     this.sql.exec('DELETE FROM tokens WHERE at < ?', Date.now() - TOKEN_MS);
-    this.sql.exec('INSERT INTO tokens (token, at) VALUES (?, ?)', token, Date.now());
+    this.sql.exec('INSERT INTO tokens (token, at, name, seen) VALUES (?, ?, ?, ?)', token, Date.now(), name, Date.now());
     return token;
   }
-  hasToken(token) { return this.sql.exec('SELECT 1 FROM tokens WHERE token = ? AND at > ?', token, Date.now() - TOKEN_MS).toArray().length > 0; }
+  hasToken(token) {
+    const ok = this.sql.exec('SELECT 1 FROM tokens WHERE token = ? AND at > ?', token, Date.now() - TOKEN_MS).toArray().length > 0;
+    if (ok) this.sql.exec('UPDATE tokens SET seen = ? WHERE token = ? AND seen < ?', Date.now(), token, Date.now() - 60_000);
+    return ok;
+  }
+  // pairing: the dashboard makes a 6 digit code for a named device; the device types it once and gets its own token (which can be unpaired from the dashboard)
+  newPair(name) {
+    this.sql.exec('DELETE FROM pair WHERE expires < ?', Date.now());
+    let code; do code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1_000_000).padStart(6, '0'); while (this.sql.exec('SELECT 1 FROM pair WHERE code = ?', code).toArray().length);
+    const expires = Date.now() + PAIR_MS; this.sql.exec('INSERT INTO pair (code, name, expires) VALUES (?, ?, ?)', code, name, expires);
+    return { code, expires };
+  }
+  pairWith(code) {
+    this.sql.exec('DELETE FROM guess WHERE at < ?', Date.now() - GUESS_MS);
+    if (this.sql.exec('SELECT COUNT(*) AS n FROM guess').one().n >= GUESS_MAX) return 'locked';
+    const p = this.sql.exec('SELECT name FROM pair WHERE code = ? AND expires > ?', code, Date.now()).toArray()[0];
+    if (!p) { this.sql.exec('INSERT INTO guess (at) VALUES (?)', Date.now()); return null; }
+    this.sql.exec('DELETE FROM pair WHERE code = ?', code);
+    return this.addToken(p.name || 'Perangkat');
+  }
+  devices() { return this.sql.exec('SELECT rowid AS id, name, at, seen FROM tokens WHERE at > ? ORDER BY at DESC', Date.now() - TOKEN_MS).toArray(); }
+  unpair(id) { return this.sql.exec('DELETE FROM tokens WHERE rowid = ?', id).rowsWritten > 0; }
 
   get(id) { return this.sql.exec('SELECT * FROM sessions WHERE id = ?', id).toArray()[0] ?? null; }
   // what the booth needs to know; `left` is a duration, so the clock of the laptop does not matter
@@ -332,6 +359,22 @@ export async function boothRoute(request, env, ctx, url) {
   if (route === 'POST order') return newOrder(request, env, ctx);
   if (route === 'POST voucher') return voucher(request, env, ctx);
   if (route === 'POST voucher/check') return voucherCheck(request, env);
+  if (route === 'POST pair') {
+    const code = String((await readBody(request)).code ?? '').replace(/\D/g, '');
+    if (code.length !== 6) return json({ error: 'Kode pairing 6 angka' }, 400);
+    const token = await booth(ctx).pairWith(code);
+    if (token === 'locked') return json({ error: 'Terlalu banyak kode salah. Coba lagi satu jam lagi, atau pakai kunci admin.' }, 429);
+    return token ? json({ token }) : json({ error: 'Kode salah atau sudah habis. Buat kode baru di dashboard.' }, 401);
+  }
+  if (route.endsWith(' devices')) {
+    if (!env.ADMIN_KEY && !DEV) return json({ error: 'ADMIN_KEY belum dipasang' }, 503);
+    if (await getRole(request, env) !== 'admin') return json({ error: 'Kunci salah' }, 401);
+    let pair = null;
+    if (request.method === 'POST') pair = await booth(ctx).newPair(clean((await readBody(request)).name, 40) || 'Perangkat');
+    else if (request.method === 'DELETE') { if (!await booth(ctx).unpair(Number((await readBody(request)).id) || 0)) return json({ error: 'Perangkat tidak ditemukan' }, 404); }
+    else if (request.method !== 'GET') return json({ error: 'Metode tidak didukung' }, 405);
+    return json({ devices: await booth(ctx).devices(), ...(pair ? { pair } : {}) });
+  }
   if (route === 'GET order') return orderStatus(env, ctx, url);
   if (route === 'POST order/cancel') return cancelOrder(request, env, ctx);
 

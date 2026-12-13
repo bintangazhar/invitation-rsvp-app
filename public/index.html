@@ -273,6 +273,13 @@
           <ol id="mg-list" class="mg-list" tabindex="-1"></ol>
         </div>
         <div class="guests" style="margin-top:28px">
+          <div style="display:flex;justify-content:space-between;align-items:center"><h2>Perangkat photobooth</h2><span class="tag" id="dv-count">0</span></div>
+          <p class="ci-note muted" style="margin-top:8px">Pasangkan iPhone, tablet, atau laptop jadi booth operator tanpa mengetik kunci admin: buka <a href="/photobooth.html" id="dv-link">/photobooth.html</a> di perangkat itu, lalu masukkan kode pairing.</p>
+          <div style="display:flex;gap:8px;margin-top:12px"><input id="dv-name" maxlength="40" autocomplete="off" placeholder="Nama perangkat, mis. iPad meja depan" aria-label="Nama perangkat" style="flex:1;min-width:0"><button type="button" class="pill" id="dv-add">Buat kode</button></div>
+          <p id="dv-code" class="pix" style="margin-top:12px;font-size:28px;letter-spacing:.2em" hidden></p><p class="ci-note muted" id="dv-code-t" hidden></p>
+          <ul id="dv-list" class="mg-list" style="margin-bottom:16px"></ul>
+        </div>
+        <div class="guests" style="margin-top:28px">
           <div style="display:flex;justify-content:space-between;align-items:center"><h2>Photobooth remote</h2><span class="tag" id="rm-count">0</span></div>
           <p class="ci-note muted" style="margin-top:8px">Untuk yang gak hadir, foto dari HP sendiri: <a href="/remote" id="rm-link">/remote</a>. Bayarnya ke QRIS photobooth, bukan QRIS HTM.</p>
           <div class="field" style="margin-top:16px"><label class="pix muted" for="vc-code">Kode voucher (1 kode = sesi gratis, bisa dipakai berkali-kali)</label><div style="display:flex;gap:8px"><input id="vc-code" maxlength="30" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="B1NTANG" style="flex:1;min-width:0"><button type="button" class="pill" id="vc-add">Tambah</button></div><div class="err" id="vc-err" role="alert"></div></div>
